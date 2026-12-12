@@ -1,46 +1,38 @@
-name: Actualizar y Desplegar PropLab
-
+name: Actualizar PropLab
 on:
-  push:
-    branches: [main]
   schedule:
-    - cron: "0 * * * *"
+    - cron: '0 * * * *'
   workflow_dispatch:
 
 permissions:
-  contents: read
-  pages: write
-  id-token: write
-
-concurrency:
-  group: "pages"
-  cancel-in-progress: false
+  contents: write
 
 jobs:
-  build:
+  actualizar-datos:
     runs-on: ubuntu-latest
+
     steps:
-      - name: Checkout
+      - name: Descargar repositorio
         uses: actions/checkout@v4
 
-      - name: Setup Python
+      - name: Configurar Python 3.11
         uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: '3.11'
 
-      - name: Ejecutar PropLab
+      - name: Ejecutar motor de simulación y actualización
         env:
           ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
         run: python actualizar.py
 
-      - name: Configure Pages
-        uses: actions/configure-pages@v5
-
-      - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: "."
-
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+      - name: Guardar y publicar sitio/data.json
+        run: |
+          git config user.name "PropLab Bot"
+          git config user.email "actions@github.com"
+          git add sitio/data.json
+          if git diff --staged --quiet; then
+            echo "Sin cambios en sitio/data.json"
+          else
+            git commit -m "chore: actualizar predicciones y analisis PropLab"
+            git push
+          fi
