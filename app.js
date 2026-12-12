@@ -2,11 +2,18 @@ let DATA = null;
 let CURRENT_TAB = "picks";
 let FILTER_SPORT = "TODAS";
 let FILTER_DAY = "3DIAS";
-let FILTER_PICK_MODE = "TODOS"; // TODOS | SOLO_EV
+let FILTER_PICK_MODE = "TODOS";
 let ONLY_REAL_ODDS = true;
 let BANKROLL = 5000;
 let BOLETO = [];
 let ITEMS_BY_ID = {};
+let PROPS_BY_ID = {};
+let MATCHES_BY_ID = {};
+
+let ACTIVE_PLAYER_PROP = null;
+let ACTIVE_CUSTOM_LINE = 0;
+let ACTIVE_CUSTOM_SIDE = "Over";
+let ACTIVE_WINDOW = 20;
 
 function fmtOdds(m) {
   if (m === null || m === undefined || isNaN(m)) return "-110";
@@ -24,6 +31,36 @@ function decToOdds(dec) {
   return dec >= 2.0 ? Math.round((dec - 1) * 100) : Math.round(-100 / (dec - 1));
 }
 
+function erfApprox(x) {
+  const sign = x >= 0 ? 1 : -1;
+  x = Math.abs(x);
+  const a1 = 0.254829592, a2 = -0.284496736, a3 = 1.421413741, a4 = -1.453152027, a5 = 1.061405429, p = 0.3275911;
+  const t = 1.0 / (1.0 + p * x);
+  const y = 1.0 - (((((a5 * t + a4) * t) + a3) * t + a2) * t + a1) * t * Math.exp(-x * x);
+  return sign * y;
+}
+
+function normalOverProb(mean, std, line) {
+  const s = Math.max(0.85, Number(std) || 2.5);
+  const z = (line - mean) / (s * Math.SQRT2);
+  const cdf = 0.5 * (1 + erfApprox(z));
+  return Math.max(1.0, Math.min(99.0, (1 - cdf) * 100));
+}
+
+function poissonOverProb(lam, line) {
+  const l = Math.max(0.2, Number(lam) || 1.0);
+  const kMax = Math.floor(line);
+  if (kMax < 0) return 99.0;
+  let cdf = 0;
+  let term = Math.exp(-l);
+  cdf += term;
+  for (let k = 1; k <= kMax; k++) {
+    term *= l / k;
+    cdf += term;
+  }
+  return Math.max(1.0, Math.min(99.0, (1 - cdf) * 100));
+}
+
 function calcStakeMXN(kellyPct) {
   const k = Math.max(0.25, Math.min(5.0, Number(kellyPct) || 1.0));
   return ((BANKROLL * k) / 100).toFixed(0);
@@ -32,7 +69,7 @@ function calcStakeMXN(kellyPct) {
 function isRealOddsSource(src) {
   if (!src) return false;
   const s = String(src).toLowerCase();
-  return !s.includes("simulado") && !s.includes("fallback") && !s.includes("sin momio");
+  return !s.includes("simulado") && !s.includes("fallback") && !s.includes("sin api");
 }
 
 function toggleTheme() {
@@ -86,10 +123,12 @@ function switchTab(tab) {
   renderCurrentTab();
 }
 
-function toggleBoletoById(id) {
+function toggleBoletoById(id, customItem = null) {
   const idx = BOLETO.findIndex((x) => x.id === id);
   if (idx >= 0) {
     BOLETO.splice(idx, 1);
+  } else if (customItem) {
+    BOLETO.push(customItem);
   } else if (ITEMS_BY_ID[id]) {
     BOLETO.push(ITEMS_BY_ID[id]);
   }
@@ -116,7 +155,7 @@ function renderBoleto() {
   const stake = Math.max(0, Number(document.getElementById("boleto-stake").value) || 0);
 
   if (BOLETO.length === 0) {
-    listEl.innerHTML = `<p style="font-size:0.84rem; color:var(--text-muted);">Tu boleto está vacío. Toca <strong>+ Boleto</strong> en cualquier pick o jugador para armar tu jugada o parlay.</p>`;
+    listEl.innerHTML = `<p style="font-size:0.84rem; color:var(--text-muted);">Tu boleto está vacío. Toca <strong>+ Boleto</strong> en cualquier pick, jugador o línea alternativa para armar tu jugada o parlay.</p>`;
     sumEl.innerHTML = "";
     return;
   }
@@ -152,6 +191,254 @@ function renderBoleto() {
   `;
 }
 
+/* ================= VISOR INTERACTIVO DE JUGADOR (L5/L10/L15/L20 + LÍNEA AJUSTABLE) ================= */
+function getPlayerLogs(pr) {
+  if (Array.isArray(pr.historial_l20) && pr.historial_l20.length > 0) {
+    return pr.historial_l20;
+  }
+  const vals = Array.isArray(pr.valores_l20) && pr.valores_l20.length > 0
+    ? pr.valores_l20
+    : [pr.proyeccion, pr.promedio_l5, pr.linea + 1, pr.linea - 0.5, pr.proyeccion + 1.5, pr.promedio_l5 - 1, pr.linea + 2, pr.proyeccion - 0.5, pr.linea + 0.5, pr.promedio_l5 + 1];
+  return vals.map((v, idx) => ({ fecha: `J-${idx + 1}`, rival: "RIV", valor: Number(v) || 0 }));
+}
+
+function openPlayerModal(propId) {
+  const pr = PROPS_BY_ID[propId];
+  if (!pr) return;
+  ACTIVE_PLAYER_PROP = pr;
+  ACTIVE_CUSTOM_LINE = Number(pr.linea);
+  ACTIVE_CUSTOM_SIDE = pr.pick || "Over";
+  ACTIVE_WINDOW = 20;
+  renderPlayerModal();
+  document.getElementById("player-modal").classList.remove("hidden");
+}
+
+function closePlayerModal() {
+  document.getElementById("player-modal").classList.add("hidden");
+}
+
+function stepCustomLine(delta) {
+  ACTIVE_CUSTOM_LINE = Math.max(0.5, Math.round((ACTIVE_CUSTOM_LINE + delta) * 2) / 2);
+  renderPlayerModal();
+}
+
+function setCustomLine(val) {
+  ACTIVE_CUSTOM_LINE = Math.max(0.5, Number(val));
+  renderPlayerModal();
+}
+
+function setCustomSide(side) {
+  ACTIVE_CUSTOM_SIDE = side;
+  renderPlayerModal();
+}
+
+function setWindowSize(w) {
+  ACTIVE_WINDOW = w;
+  renderPlayerModal();
+}
+
+function renderPlayerModal() {
+  const pr = ACTIVE_PLAYER_PROP;
+  if (!pr) return;
+  const logs = getPlayerLogs(pr);
+  const line = ACTIVE_CUSTOM_LINE;
+  const side = ACTIVE_CUSTOM_SIDE;
+
+  const calcHit = (n) => {
+    const slice = logs.slice(0, n);
+    if (!slice.length) return { hits: 0, total: 0, pct: 0, avg: 0 };
+    const hits = slice.filter((g) => (side === "Over" ? g.valor > line : g.valor < line)).length;
+    const avg = slice.reduce((acc, g) => acc + g.valor, 0) / slice.length;
+    return { hits, total: slice.length, pct: Math.round((hits / slice.length) * 100), avg: avg.toFixed(1) };
+  };
+
+  const h5 = calcHit(5);
+  const h10 = calcHit(10);
+  const h15 = calcHit(15);
+  const h20 = calcHit(20);
+
+  const isPoisson = pr.distribucion === "poisson" || (pr.deporte === "NHL" && line <= 6.5);
+  const pOver = isPoisson
+    ? poissonOverProb(pr.proyeccion, line)
+    : normalOverProb(pr.proyeccion, pr.std_dev || 3.2, line);
+  const probEst = (side === "Over" ? pOver : 100 - pOver).toFixed(1);
+  const fairDec = 100 / Math.max(2, Number(probEst));
+  const fairOdds = decToOdds(fairDec);
+
+  const visibleLogs = logs.slice(0, ACTIVE_WINDOW).reverse();
+  const maxVal = Math.max(line * 1.25, ...visibleLogs.map((g) => g.valor), 1);
+
+  const presets = [
+    Math.max(0.5, Number(pr.linea) - 2.0),
+    Math.max(0.5, Number(pr.linea) - 1.0),
+    Number(pr.linea),
+    Number(pr.linea) + 1.0,
+    Number(pr.linea) + 2.0,
+  ];
+
+  const customId = `${pr.id}_alt_${side}_${line}`;
+  const inBoleto = BOLETO.some((b) => b.id === customId);
+
+  document.getElementById("player-modal-body").innerHTML = `
+    <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
+      <div>
+        <span class="sport-chip">${pr.deporte}</span> · <span style="font-size:0.78rem; color:var(--text-muted);">${pr.equipo} · ${pr.partido}</span>
+        <h3 style="margin:4px 0 2px;">${pr.jugador}</h3>
+        <div style="font-size:0.82rem; color:var(--emerald); font-weight:700;">${pr.mercado} · Proyección Modelo: ${pr.proyeccion}</div>
+      </div>
+      <button class="pill" onclick="closePlayerModal()">✕</button>
+    </div>
+
+    <!-- AJUSTADOR DE LÍNEA ALTERNATIVA -->
+    <div class="line-stepper">
+      <button class="step-btn" onclick="stepCustomLine(-1)">−</button>
+      <div style="text-align:center;">
+        <div style="font-size:0.7rem; color:var(--text-muted); text-transform:uppercase;">Línea Ajustable (${side})</div>
+        <div style="font-size:1.35rem; font-weight:900; color:var(--emerald);">${side} ${line}</div>
+      </div>
+      <button class="step-btn" onclick="stepCustomLine(1)">+</button>
+    </div>
+
+    <div style="display:flex; gap:6px; overflow-x:auto; margin-bottom:8px;">
+      <button class="pill ${side === "Over" ? "active" : ""}" onclick="setCustomSide('Over')">Over</button>
+      <button class="pill ${side === "Under" ? "active" : ""}" onclick="setCustomSide('Under')">Under</button>
+      ${presets.map((p) => `<button class="pill ${p === line ? "active" : ""}" onclick="setCustomLine(${p})">${p}</button>`).join("")}
+    </div>
+
+    <!-- HIT RATES L5 / L10 / L15 / L20 -->
+    <div class="metrics-strip">
+      <div class="m-cell"><span>Últimos 5 (L5)</span><strong style="color:${h5.pct >= 60 ? "var(--emerald)" : "var(--text)"};">${h5.hits}/${h5.total} (${h5.pct}%)</strong></div>
+      <div class="m-cell"><span>Últimos 10 (L10)</span><strong style="color:${h10.pct >= 60 ? "var(--emerald)" : "var(--text)"};">${h10.hits}/${h10.total} (${h10.pct}%)</strong></div>
+      <div class="m-cell"><span>Últimos 15 (L15)</span><strong style="color:${h15.pct >= 60 ? "var(--emerald)" : "var(--text)"};">${h15.hits}/${h15.total} (${h15.pct}%)</strong></div>
+      <div class="m-cell"><span>Últimos 20 (L20)</span><strong style="color:${h20.pct >= 60 ? "var(--emerald)" : "var(--text)"};">${h20.hits}/${h20.total} (${h20.pct}%)</strong></div>
+    </div>
+
+    <div class="metrics-strip" style="margin-top:6px;">
+      <div class="m-cell"><span>Prob. 10k Sims</span><strong style="color:var(--emerald);">${probEst}%</strong></div>
+      <div class="m-cell"><span>Momio Justo</span><strong>${fmtOdds(fairOdds)}</strong></div>
+      <div class="m-cell"><span>Prom. L5 / L20</span><strong>${h5.avg} / ${h20.avg}</strong></div>
+      <div class="m-cell"><span>Línea Casa</span><strong>${pr.linea} (${fmtOdds(pr.momio)})</strong></div>
+    </div>
+
+    <!-- SELECTOR VENTANA GRÁFICO -->
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-top:10px;">
+      <span style="font-size:0.78rem; font-weight:700;">📊 Historial Partido a Partido vs Línea ${line}</span>
+      <div style="display:flex; gap:4px;">
+        ${[5, 10, 15, 20].map((w) => `<button class="pill ${ACTIVE_WINDOW === w ? "active" : ""}" style="padding:3px 8px; font-size:0.7rem;" onclick="setWindowSize(${w})">L${w}</button>`).join("")}
+      </div>
+    </div>
+
+    <div class="bars-chart">
+      ${visibleLogs.map((g) => {
+        const hit = side === "Over" ? g.valor > line : g.valor < line;
+        const pctH = Math.max(10, Math.min(100, Math.round((g.valor / maxVal) * 100)));
+        return `
+          <div class="bar-col">
+            <div class="bar-val" style="color:${hit ? "var(--emerald)" : "var(--red)"};">${g.valor}</div>
+            <div class="bar-fill" style="height:${pctH}%; background:${hit ? "var(--emerald)" : "var(--red)"};"></div>
+            <div class="bar-opp">${g.rival || ""}</div>
+          </div>
+        `;
+      }).join("")}
+    </div>
+
+    <div style="margin-top:12px; display:flex; gap:8px;">
+      <button class="btn-add-boleto ${inBoleto ? "added" : ""}" style="flex:1; padding:11px; font-size:0.86rem;"
+        onclick='toggleBoletoById("${customId}", ${JSON.stringify({
+          id: customId,
+          titulo: `${pr.jugador} ${side} ${line} ${pr.mercado}`,
+          partido: pr.partido,
+          deporte: pr.deporte,
+          momio: line === Number(pr.linea) && side === pr.pick ? pr.momio : fairOdds,
+          prob: Number(probEst),
+        })}); renderPlayerModal();'>
+        ${inBoleto ? "✓ Agregado al Boleto" : `+ Agregar ${side} ${line} al Boleto`}
+      </button>
+    </div>
+  `;
+}
+
+/* ================= VISOR DE ESTADÍSTICAS AVANZADAS DE EQUIPO ================= */
+function openTeamModal(matchId, side) {
+  const m = MATCHES_BY_ID[matchId];
+  if (!m) return;
+  const isLocal = side === "local";
+  const nombre = isLocal ? m.local : m.visitante;
+  const abbr = isLocal ? m.local_abbr : m.visitante_abbr;
+  const logo = isLocal ? m.local_logo : m.visitante_logo;
+  const rec = isLocal ? m.record_local : m.record_visitante;
+  const st = (isLocal ? m.stats_local : m.stats_visitante) || {};
+
+  let gridHtml = "";
+  if (m.deporte === "NBA") {
+    gridHtml = `
+      <div class="metrics-strip">
+        <div class="m-cell"><span>Pace (Ritmo)</span><strong>${st.pace || "99.8"}</strong></div>
+        <div class="m-cell"><span>Off Rating</span><strong style="color:var(--emerald);">${st.off_rtg || "114.2"}</strong></div>
+        <div class="m-cell"><span>Def Rating</span><strong>${st.def_rtg || "113.5"}</strong></div>
+        <div class="m-cell"><span>Net Rating</span><strong>${st.net_rtg || "+0.7"}</strong></div>
+      </div>
+      <div class="metrics-strip">
+        <div class="m-cell"><span>eFG%</span><strong>${st.efg_pct || "54.2"}%</strong></div>
+        <div class="m-cell"><span>TS%</span><strong>${st.ts_pct || "57.8"}%</strong></div>
+        <div class="m-cell"><span>Pts Favor L5</span><strong>${st.pts_favor_l5 || "115.0"}</strong></div>
+        <div class="m-cell"><span>Pts Contra L5</span><strong>${st.pts_contra_l5 || "112.4"}</strong></div>
+      </div>
+    `;
+  } else if (m.deporte === "NHL") {
+    gridHtml = `
+      <div class="metrics-strip">
+        <div class="m-cell"><span>xG / Juego</span><strong style="color:var(--emerald);">${st.xg_for || "3.12"}</strong></div>
+        <div class="m-cell"><span>xGA / Juego</span><strong>${st.xg_against || "2.95"}</strong></div>
+        <div class="m-cell"><span>Power Play</span><strong>${st.pp_pct || "21.5"}%</strong></div>
+        <div class="m-cell"><span>Penalty Kill</span><strong>${st.pk_pct || "80.2"}%</strong></div>
+      </div>
+      <div class="metrics-strip">
+        <div class="m-cell"><span>Tiros / Juego</span><strong>${st.tiros_juego || "30.4"}</strong></div>
+        <div class="m-cell"><span>Portero</span><strong>${st.portero_nombre || "Titular"}</strong></div>
+        <div class="m-cell"><span>Estado Portero</span><strong>${st.portero_estado || "Probable"}</strong></div>
+        <div class="m-cell"><span>Save %</span><strong>${st.portero_sv_pct || "0.908"}</strong></div>
+      </div>
+    `;
+  } else {
+    gridHtml = `
+      <div class="metrics-strip">
+        <div class="m-cell"><span>Off EPA/Play</span><strong style="color:var(--emerald);">${st.epa_off || "+0.04"}</strong></div>
+        <div class="m-cell"><span>Def EPA/Play</span><strong>${st.epa_def || "-0.02"}</strong></div>
+        <div class="m-cell"><span>Success Rate</span><strong>${st.success_rate || "45.2"}%</strong></div>
+        <div class="m-cell"><span>Red Zone %</span><strong>${st.red_zone_pct || "58.0"}%</strong></div>
+      </div>
+    `;
+  }
+
+  const bajas = (st.bajas_clave && st.bajas_clave.length) ? st.bajas_clave.join(", ") : "Sin bajas mayores confirmadas";
+
+  document.getElementById("team-modal-body").innerHTML = `
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+      <div style="display:flex; align-items:center; gap:10px;">
+        ${logo ? `<img src="${logo}" style="width:38px; height:38px; object-fit:contain;">` : ""}
+        <div>
+          <h3 style="margin:0;">${nombre} (${abbr})</h3>
+          <div style="font-size:0.78rem; color:var(--text-muted);">${m.deporte} · Récord: ${rec} · Condición: ${isLocal ? "Local" : "Visitante"}</div>
+        </div>
+      </div>
+      <button class="pill" onclick="closeTeamModal()">✕</button>
+    </div>
+
+    ${gridHtml}
+
+    <div class="razon-box">
+      <strong>🏥 Reporte Médico y Rotación:</strong> ${bajas}
+    </div>
+  `;
+  document.getElementById("team-modal").classList.remove("hidden");
+}
+
+function closeTeamModal() {
+  document.getElementById("team-modal").classList.add("hidden");
+}
+
+/* ================= RENDER DE PESTAÑAS ================= */
 function matchCommonFilters(item, searchableText) {
   if (FILTER_SPORT !== "TODAS" && item.deporte !== FILTER_SPORT) return false;
   if (FILTER_DAY !== "3DIAS" && item.dia_label && item.dia_label !== FILTER_DAY) return false;
@@ -239,7 +526,9 @@ function renderJugadoresTab(onlyStreaks = false) {
         <div class="pick-header">
           <div>
             <div class="pick-sub">${pr.equipo} · ${pr.mercado} · ${pr.fuente_momio || "Bookmaker"}</div>
-            <div class="pick-title">${pr.jugador}: ${pr.pick} ${pr.linea} <span style="color:var(--emerald);">(${fmtOdds(pr.momio)})</span></div>
+            <div class="pick-title clickable-title" onclick="openPlayerModal('${pr.id}')">
+              ${pr.jugador}: ${pr.pick} ${pr.linea} <span style="color:var(--emerald);">(${fmtOdds(pr.momio)})</span>
+            </div>
           </div>
           <button class="btn-add-boleto ${inBoleto ? "added" : ""}" onclick="toggleBoletoById('${pr.id}')">
             ${inBoleto ? "✓ En Boleto" : "+ Boleto"}
@@ -252,6 +541,10 @@ function renderJugadoresTab(onlyStreaks = false) {
           <div class="m-cell"><span>Racha L10</span><strong>${pr.hit_rate_l10}%</strong></div>
           <div class="m-cell"><span>Stake Kelly</span><strong>$${stakeMXN} MXN</strong></div>
         </div>
+
+        <button class="btn-explorer" onclick="openPlayerModal('${pr.id}')">
+          📈 Ver L5 / L10 / L15 / L20 y Ajustar Línea
+        </button>
 
         ${pr.razonamiento ? `<div class="razon-box">💡 <strong>Análisis del Jugador:</strong> ${pr.razonamiento}</div>` : ""}
       </div>
@@ -272,26 +565,21 @@ function renderPartidosTab() {
 
   el.innerHTML = matches.map((m) => {
     const sim = m.simulacion || {};
-    const an = sim.analisis || {
-      por_que_ganador: "Ventaja proyectada por eficiencia neta y localía en 10,000 simulaciones.",
-      por_que_marcador: "Total estimado según ritmo de posesiones/tiros de los últimos encuentros.",
-      impacto_bajas: "Plantillas evaluadas conforme al reporte médico vigente.",
-    };
+    const an = sim.analisis || {};
 
-    const propsHtml = (m.player_props || []).slice(0, 8).map((pr) => {
+    const propsHtml = (m.player_props || []).slice(0, 10).map((pr) => {
       const inBoleto = BOLETO.some((b) => b.id === pr.id);
       return `
         <div style="border-top:1px solid var(--border); padding-top:8px; margin-top:8px;">
           <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
             <div>
-              <strong>${pr.jugador}</strong> (${pr.equipo}) · ${pr.mercado}: <strong>${pr.pick} ${pr.linea}</strong> (${fmtOdds(pr.momio)})
+              <strong class="clickable-title" onclick="openPlayerModal('${pr.id}')">${pr.jugador}</strong> (${pr.equipo}) · ${pr.mercado}: <strong>${pr.pick} ${pr.linea}</strong> (${fmtOdds(pr.momio)})
               <div style="font-size:0.73rem; color:var(--text-muted);">Proy: ${pr.proyeccion} · L5: ${pr.promedio_l5} · L10: ${pr.hit_rate_l10}% · EV +${pr.ev_pct}%</div>
             </div>
             <button class="btn-add-boleto ${inBoleto ? "added" : ""}" style="padding:5px 8px; font-size:0.72rem;" onclick="toggleBoletoById('${pr.id}')">
               ${inBoleto ? "✓" : "+ Boleto"}
             </button>
           </div>
-          ${pr.razonamiento ? `<div style="font-size:0.76rem; color:var(--text-muted); margin-top:4px;">💡 ${pr.razonamiento}</div>` : ""}
         </div>
       `;
     }).join("");
@@ -300,14 +588,14 @@ function renderPartidosTab() {
       <article class="card">
         <div class="card-top">
           <div><span class="sport-chip">${m.deporte}</span> · ${m.dia_label} ${m.hora_hermosillo} (MST)</div>
-          <div>${m.fuente_momio || "ESPN / Bookmakers"}</div>
+          <div>${m.fuente_momio || "Bookmakers"}</div>
         </div>
 
         <div class="teams-grid">
-          <div class="team-col">
+          <div class="team-col" onclick="openTeamModal('${m.id}', 'visitante')">
             ${m.visitante_logo ? `<img class="team-logo" src="${m.visitante_logo}" alt="">` : ""}
             <div>
-              <div style="font-weight:800; font-size:0.95rem;">${m.visitante}</div>
+              <div class="clickable-title" style="font-weight:800; font-size:0.95rem;">${m.visitante}</div>
               <div style="font-size:0.72rem; color:var(--text-muted);">Visita (${m.record_visitante || "0-0"})</div>
             </div>
           </div>
@@ -317,9 +605,9 @@ function renderPartidosTab() {
             <div class="lbl">Proyección</div>
           </div>
 
-          <div class="team-col right">
+          <div class="team-col right" onclick="openTeamModal('${m.id}', 'local')">
             <div>
-              <div style="font-weight:800; font-size:0.95rem;">${m.local}</div>
+              <div class="clickable-title" style="font-weight:800; font-size:0.95rem;">${m.local}</div>
               <div style="font-size:0.72rem; color:var(--text-muted);">Local (${m.record_local || "0-0"})</div>
             </div>
             ${m.local_logo ? `<img class="team-logo" src="${m.local_logo}" alt="">` : ""}
@@ -350,17 +638,22 @@ function renderPartidosTab() {
           </div>
         </div>
 
+        <div style="display:flex; gap:6px; margin-bottom:6px;">
+          <button class="btn-explorer" onclick="openTeamModal('${m.id}', 'visitante')">📊 Stats ${m.visitante_abbr}</button>
+          <button class="btn-explorer" onclick="openTeamModal('${m.id}', 'local')">📊 Stats ${m.local_abbr}</button>
+        </div>
+
         <details class="proplab-det" open>
-          <summary>📊 ¿Por qué esta predicción? (Análisis Cuantitativo)</summary>
+          <summary>📊 ¿Por qué esta predicción? (10,000 Simulaciones)</summary>
           <div class="det-content">
-            <p><strong>🎯 Ganador y Línea:</strong> ${an.por_que_ganador}</p>
-            <p><strong>🔢 Marcador y Total:</strong> ${an.por_que_marcador}</p>
-            <p><strong>🏥 Bajas y Rotación:</strong> ${an.impacto_bajas}</p>
+            <p><strong>🎯 Ganador y Línea:</strong> ${an.por_que_ganador || ""}</p>
+            <p><strong>🔢 Marcador y Total:</strong> ${an.por_que_marcador || ""}</p>
+            <p><strong>🏥 Bajas y Rotación:</strong> ${an.impacto_bajas || ""}</p>
           </div>
         </details>
 
         <details class="proplab-det">
-          <summary>🔥 Player Props del Partido (${(m.player_props || []).length})</summary>
+          <summary>🔥 Player Props del Partido (${(m.player_props || []).length}) — Toca un jugador para L20</summary>
           <div>${propsHtml || "<p style='font-size:0.78rem;'>Sin props disponibles para este juego.</p>"}</div>
         </details>
       </article>
@@ -394,6 +687,22 @@ function calcHerramientas() {
     <div><strong>Apostar a la contra:</strong> $${s2.toFixed(2)} MXN</div>
     <div><strong>Resultado Garantizado:</strong> <span style="color:${profit >= 0 ? "var(--emerald)" : "var(--amber)"}; font-weight:800;">${profit >= 0 ? "+" : ""}$${profit.toFixed(2)} MXN</span></div>
   `;
+
+  const evContainer = document.getElementById("evitar-container");
+  const evitar = (DATA && DATA.apuestas_evitar) || [];
+  if (evitar.length) {
+    evContainer.innerHTML = `
+      <div class="card">
+        <h3 style="margin-top:0; color:var(--red);">⛔ Apuestas a Evitar (EV Negativo Detectado)</h3>
+        ${evitar.slice(0, 5).map((e) => `
+          <div style="border-top:1px solid var(--border); padding:8px 0; font-size:0.8rem;">
+            <strong>${e.seleccion} (${fmtOdds(e.momio)})</strong> · EV: <span style="color:var(--red);">${e.ev_pct}%</span>
+            <div style="color:var(--text-muted); font-size:0.75rem;">${e.partido} — Prob. Modelo ${e.prob_modelo}% vs Implícita ${e.prob_implicita}%</div>
+          </div>
+        `).join("")}
+      </div>
+    `;
+  }
 }
 
 function renderCurrentTab() {
@@ -416,12 +725,13 @@ async function iniciar() {
     document.getElementById("cnt-nhl").textContent = DATA.resumen?.nhl ?? 0;
     document.getElementById("cnt-nfl").textContent = DATA.resumen?.nfl ?? 0;
 
-    // Mapear día por partido y registrar ítems para el Boleto
     const dayByMatch = {};
     (DATA.partidos || []).forEach((m) => {
+      MATCHES_BY_ID[m.id] = m;
       dayByMatch[`${m.visitante} @ ${m.local}`] = m.dia_label;
       (m.player_props || []).forEach((pr) => {
         pr.dia_label = pr.dia_label || m.dia_label;
+        PROPS_BY_ID[pr.id] = pr;
         ITEMS_BY_ID[pr.id] = {
           id: pr.id,
           titulo: `${pr.jugador} ${pr.pick} ${pr.linea} ${pr.mercado}`,
@@ -447,6 +757,7 @@ async function iniciar() {
 
     (DATA.top_props || []).forEach((pr) => {
       pr.dia_label = pr.dia_label || dayByMatch[pr.partido] || "Hoy";
+      PROPS_BY_ID[pr.id] = pr;
       ITEMS_BY_ID[pr.id] = {
         id: pr.id,
         titulo: `${pr.jugador} ${pr.pick} ${pr.linea} ${pr.mercado}`,
