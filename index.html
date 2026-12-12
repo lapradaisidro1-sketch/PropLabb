@@ -1,73 +1,113 @@
 <!DOCTYPE html>
 <html lang="es" data-theme="dark">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>PropLab PRO · NBA · NHL · NFL · Momios Reales y Análisis</title>
-  <link rel="manifest" href="manifest.webmanifest">
-  <link rel="apple-touch-icon" href="icon-192.png">
-  <meta name="theme-color" content="#090D16">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="PropLab PRO">
-  <link rel="stylesheet" href="styles.css">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>PropLab PRO — Analítica Deportiva &amp; +EV</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <meta name="theme-color" content="#0b1120" />
+  <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
   <header class="topbar">
-    <div class="wrap">
-      <div class="brand-row">
-        <div class="brand">
-          <span class="logo-dot"></span>
-          <strong>Prop<span class="accent">Lab</span></strong>
-          <span class="pro-tag">PRO</span>
-        </div>
-        <div class="top-actions">
-          <button id="btn-bankroll" class="pill-btn" title="Configurar Bankroll y Kelly">💰 <span id="hdr-bankroll">$5,000 MXN</span></button>
-          <button id="btn-theme" class="icon-btn" title="Cambiar tema claro/oscuro">☀️</button>
-        </div>
-      </div>
-
-      <div class="status-bar" id="status-bar">Cargando estadísticas, lesiones y momios reales…</div>
-
-      <div class="controls-row">
-        <div class="seg-group" id="sport-tabs">
-          <button data-sport="NBA" class="seg on">🏀 NBA <span class="cnt" id="cnt-NBA">0</span></button>
-          <button data-sport="NHL" class="seg">🏒 NHL <span class="cnt" id="cnt-NHL">0</span></button>
-          <button data-sport="NFL" class="seg">🏈 NFL <span class="cnt" id="cnt-NFL">0</span></button>
-        </div>
-
-        <div class="seg-group" id="day-tabs">
-          <button data-day="all" class="seg on">3 Días</button>
-          <button data-day="0" class="seg">Hoy</button>
-          <button data-day="1" class="seg">Mañana</button>
-          <button data-day="2" class="seg">Pasado</button>
-        </div>
-      </div>
+    <div class="brand">
+      <span class="pulse-dot"></span>
+      <h1>PropLab <span class="badge-pro">PRO</span></h1>
+    </div>
+    <div class="topbar-actions">
+      <label class="bankroll-pill" title="Bankroll en Pesos Mexicanos">
+        <span>💰 $</span>
+        <input id="bankrollInput" type="number" min="100" step="100" value="5000" aria-label="Bankroll MXN" />
+        <span>MXN</span>
+      </label>
+      <button id="themeToggle" class="icon-btn" title="Cambiar tema">☀️</button>
     </div>
   </header>
 
-  <main class="wrap main-content" id="app-root">
-    <!-- Vista dinámica -->
-  </main>
-
-  <!-- Modal profundo estilo Linemate (Jugador o Partido) -->
-  <div id="modal" class="modal" hidden>
-    <div class="modal-inner wrap" id="modal-body"></div>
+  <div class="status-strip">
+    <div class="status-left">
+      <span class="green-dot"></span>
+      <span id="lastUpdated">Actualizando datos...</span>
+    </div>
+    <div id="oddsStatusBadge" class="status-right">10,000 sims Monte Carlo · MST</div>
   </div>
 
-  <!-- Boleto / Parlay Builder -->
-  <div id="slip-drawer" class="slip-drawer card" hidden></div>
-  <button id="slip-fab" class="slip-fab">🎫 Boleto (<span id="slip-count">0</span>)</button>
+  <section class="controls-bar">
+    <div class="pill-group" id="leagueFilters">
+      <button class="pill active" data-league="ALL">Todas</button>
+      <button class="pill" data-league="NBA">🏀 NBA <span id="count-NBA" class="pill-count">0</span></button>
+      <button class="pill" data-league="NHL">🏒 NHL <span id="count-NHL" class="pill-count">0</span></button>
+      <button class="pill" data-league="NFL">🏈 NFL <span id="count-NFL" class="pill-count">0</span></button>
+    </div>
 
-  <!-- Navegación principal -->
-  <nav class="bottom-nav">
-    <button data-tab="picks" class="nav-btn on"><span>⭐</span><small>Picks +EV</small></button>
-    <button data-tab="players" class="nav-btn"><span>👤</span><small>Jugadores</small></button>
-    <button data-tab="games" class="nav-btn"><span>🏟️</span><small>Partidos</small></button>
-    <button data-tab="trends" class="nav-btn"><span>🔥</span><small>Rachas</small></button>
-    <button data-tab="tools" class="nav-btn"><span>🧮</span><small>Herramientas</small></button>
+    <div class="pill-group" id="dayFilters">
+      <button class="pill active" data-day="ALL">3 Días</button>
+      <button class="pill" data-day="0">Hoy</button>
+      <button class="pill" data-day="1">Mañana</button>
+      <button class="pill" data-day="2">Pasado</button>
+    </div>
+  </section>
+
+  <section class="chips-bar" id="smartFilters">
+    <button class="chip active" data-filter="ALL">Todos los Picks</button>
+    <button class="chip" data-filter="REAL">✅ Solo Momios Reales</button>
+    <button class="chip" data-filter="PROP">👤 Player Props</button>
+    <button class="chip" data-filter="GAME">🏟️ Partidos (ML/Spread/Total)</button>
+    <button class="chip" data-filter="INJURY">🩹 Boost por Lesión</button>
+    <button class="chip" data-filter="STREAK">🔥 Racha 4+</button>
+  </section>
+
+  <div class="search-wrap">
+    <input id="searchInput" type="search" placeholder="Buscar jugador, equipo o mercado (ej. LeBron, Puntos, Lakers)..." />
+  </div>
+
+  <main id="mainContent" class="container"></main>
+
+  <button id="slipFab" class="slip-fab">
+    🎫 Boleto (<span id="slipCount">0</span>)
+  </button>
+
+  <aside id="slipDrawer" class="drawer hidden">
+    <div class="drawer-panel">
+      <div class="drawer-header">
+        <h2>🎫 Boleto / Parlay +EV</h2>
+        <button id="closeSlipBtn" class="icon-btn">✕</button>
+      </div>
+      <div id="slipItems" class="drawer-body"></div>
+      <div id="slipSummary" class="drawer-footer"></div>
+    </div>
+  </aside>
+
+  <div id="detailModal" class="modal hidden">
+    <div class="modal-card">
+      <button id="closeModalBtn" class="modal-close">✕</button>
+      <div id="detailModalBody"></div>
+    </div>
+  </div>
+
+  <nav class="bottom-nav" id="bottomNav">
+    <button class="nav-item active" data-tab="picks">
+      <span class="nav-ico">⭐</span>
+      <span>Picks +EV</span>
+    </button>
+    <button class="nav-item" data-tab="players">
+      <span class="nav-ico">👤</span>
+      <span>Jugadores</span>
+    </button>
+    <button class="nav-item" data-tab="games">
+      <span class="nav-ico">🏟️</span>
+      <span>Partidos</span>
+    </button>
+    <button class="nav-item" data-tab="streaks">
+      <span class="nav-ico">🔥</span>
+      <span>Rachas</span>
+    </button>
+    <button class="nav-item" data-tab="tools">
+      <span class="nav-ico">🧮</span>
+      <span>Herramientas</span>
+    </button>
   </nav>
 
-  <script src="app.js"></script>
+  <script src="./app.js"></script>
 </body>
 </html>
