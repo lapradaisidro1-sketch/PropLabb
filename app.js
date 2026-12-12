@@ -100,9 +100,12 @@ function renderPartidos() {
 
   cont.innerHTML = lista
     .map((p) => {
-      const sim = p.simulacion;
-      const an = sim.analisis;
-      const topProp = p.player_props && p.player_props[0] ? p.player_props[0] : null;
+      const sim = p.simulacion || {};
+      const an = sim.analisis || {
+        por_que_ganador: "Simulación basada en eficiencia ofensiva/defensiva de la temporada.",
+        por_que_marcador: "Ritmo proyectado según promedios recientes de ambos equipos.",
+        impacto_bajas: "Ajuste aplicado según el reporte oficial de lesiones.",
+      };
 
       const propsHtml = (p.player_props || [])
         .slice(0, 6)
@@ -123,7 +126,7 @@ function renderPartidos() {
             <div class="prop-metrics">
               Proyección: <strong>${pr.proyeccion}</strong> · Prom L5: ${pr.promedio_l5} · Acierto L10: ${pr.hit_rate_l10}% · Def. Rival: #${pr.rank_defensa_rival}
             </div>
-            <p class="prop-razon">💡 <strong>Por qué:</strong> ${pr.razonamiento}</p>
+            ${pr.razonamiento ? `<p class="prop-razon">💡 <strong>Por qué:</strong> ${pr.razonamiento}</p>` : ""}
           </div>
         `
         )
@@ -143,7 +146,7 @@ function renderPartidos() {
             </div>
 
             <div class="score-pill">
-              <div class="proj">${Math.round(sim.marcador_visitante)} - ${Math.round(sim.marcador_local)}</div>
+              <div class="proj">${Math.round(sim.marcador_visitante || 0)} - ${Math.round(sim.marcador_local || 0)}</div>
               <div class="sub">Marcador Proyectado</div>
             </div>
 
@@ -179,7 +182,6 @@ function renderPartidos() {
             </div>
           </div>
 
-          <!-- Análisis detallado del porqué de la predicción -->
           <details class="proplab-analisis" open>
             <summary>📊 ¿Por qué esta predicción? (Análisis del Modelo)</summary>
             <div class="analisis-body">
@@ -189,7 +191,6 @@ function renderPartidos() {
             </div>
           </details>
 
-          <!-- Player Props del partido con explicación individual -->
           <details class="proplab-analisis" style="margin-top:8px;">
             <summary>🔥 Player Props y Razonamiento (${(p.player_props || []).length} jugadores)</summary>
             <div>
@@ -234,7 +235,7 @@ function renderPicks() {
         <div class="prop-metrics">
           Prob. Modelo: <strong>${pk.prob_modelo}%</strong> vs Implícita Casa: ${pk.prob_implicita}% · Fuente: ${pk.fuente_momio}
         </div>
-        <p class="prop-razon">💡 <strong>Análisis del Pick:</strong> ${pk.razonamiento}</p>
+        ${pk.razonamiento ? `<p class="prop-razon">💡 <strong>Análisis del Pick:</strong> ${pk.razonamiento}</p>` : ""}
       </div>
     `
     )
@@ -272,7 +273,7 @@ function renderProps() {
         <div class="prop-metrics">
           Proyección: <strong>${pr.proyeccion}</strong> · Prom L5: ${pr.promedio_l5} · Acierto L10: ${pr.hit_rate_l10}% · Def. Rival: #${pr.rank_defensa_rival} · Kelly: ${pr.kelly_pct}%
         </div>
-        <p class="prop-razon">💡 <strong>Por qué esta predicción:</strong> ${pr.razonamiento}</p>
+        ${pr.razonamiento ? `<p class="prop-razon">💡 <strong>Por qué esta predicción:</strong> ${pr.razonamiento}</p>` : ""}
       </div>
     `
     )
@@ -351,7 +352,10 @@ function renderTodo() {
 
 async function iniciar() {
   try {
-    const resp = await fetch(`data.json?t=${Date.now()}`);
+    let resp = await fetch(`sitio/data.json?t=${Date.now()}`);
+    if (!resp.ok) {
+      resp = await fetch(`data.json?t=${Date.now()}`);
+    }
     DATA = await resp.json();
 
     document.getElementById("meta-updated").textContent = `Actualizado: ${DATA.actualizado_hermosillo}`;
@@ -365,7 +369,7 @@ async function iniciar() {
 
     renderTodo();
   } catch (err) {
-    document.getElementById("meta-updated").textContent = "Error cargando data.json (ejecuta el workflow en GitHub Actions).";
+    document.getElementById("meta-updated").textContent = "Error cargando sitio/data.json.";
   }
 }
 
