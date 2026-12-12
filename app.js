@@ -69,7 +69,7 @@ function calcStakeMXN(kellyPct) {
 function isRealOddsSource(src) {
   if (!src) return false;
   const s = String(src).toLowerCase();
-  return !s.includes("simulado") && !s.includes("fallback") && !s.includes("sin api");
+  return !s.includes("simulado") && !s.includes("fallback") && !s.includes("sin api") && !s.includes("estimada");
 }
 
 function toggleTheme() {
@@ -289,7 +289,6 @@ function renderPlayerModal() {
       <button class="pill" onclick="closePlayerModal()">✕</button>
     </div>
 
-    <!-- AJUSTADOR DE LÍNEA ALTERNATIVA -->
     <div class="line-stepper">
       <button class="step-btn" onclick="stepCustomLine(-1)">−</button>
       <div style="text-align:center;">
@@ -305,7 +304,6 @@ function renderPlayerModal() {
       ${presets.map((p) => `<button class="pill ${p === line ? "active" : ""}" onclick="setCustomLine(${p})">${p}</button>`).join("")}
     </div>
 
-    <!-- HIT RATES L5 / L10 / L15 / L20 -->
     <div class="metrics-strip">
       <div class="m-cell"><span>Últimos 5 (L5)</span><strong style="color:${h5.pct >= 60 ? "var(--emerald)" : "var(--text)"};">${h5.hits}/${h5.total} (${h5.pct}%)</strong></div>
       <div class="m-cell"><span>Últimos 10 (L10)</span><strong style="color:${h10.pct >= 60 ? "var(--emerald)" : "var(--text)"};">${h10.hits}/${h10.total} (${h10.pct}%)</strong></div>
@@ -320,7 +318,6 @@ function renderPlayerModal() {
       <div class="m-cell"><span>Línea Casa</span><strong>${pr.linea} (${fmtOdds(pr.momio)})</strong></div>
     </div>
 
-    <!-- SELECTOR VENTANA GRÁFICO -->
     <div style="display:flex; justify-content:space-between; align-items:center; margin-top:10px;">
       <span style="font-size:0.78rem; font-weight:700;">📊 Historial Partido a Partido vs Línea ${line}</span>
       <div style="display:flex; gap:4px;">
@@ -379,37 +376,56 @@ function openTeamModal(matchId, side) {
         <div class="m-cell"><span>Net Rating</span><strong>${st.net_rtg || "+0.7"}</strong></div>
       </div>
       <div class="metrics-strip">
-        <div class="m-cell"><span>eFG%</span><strong>${st.efg_pct || "54.2"}%</strong></div>
-        <div class="m-cell"><span>TS%</span><strong>${st.ts_pct || "57.8"}%</strong></div>
+        <div class="m-cell"><span>eFG% / 3P%</span><strong>${st.efg_pct || "54.2"}% / ${st.three_pct || "36.1"}%</strong></div>
+        <div class="m-cell"><span>Pts Favor / Contra</span><strong>${st.pts_favor || "114"} / ${st.pts_contra || "113"}</strong></div>
         <div class="m-cell"><span>Pts Favor L5</span><strong>${st.pts_favor_l5 || "115.0"}</strong></div>
-        <div class="m-cell"><span>Pts Contra L5</span><strong>${st.pts_contra_l5 || "112.4"}</strong></div>
+        <div class="m-cell"><span>Racha / Descanso</span><strong>${st.racha || "-"} ${st.back_to_back ? "(B2B)" : ""}</strong></div>
       </div>
     `;
   } else if (m.deporte === "NHL") {
     gridHtml = `
       <div class="metrics-strip">
-        <div class="m-cell"><span>xG / Juego</span><strong style="color:var(--emerald);">${st.xg_for || "3.12"}</strong></div>
-        <div class="m-cell"><span>xGA / Juego</span><strong>${st.xg_against || "2.95"}</strong></div>
+        <div class="m-cell"><span>Goles Favor / L5</span><strong style="color:var(--emerald);">${st.pts_favor || "3.05"} / ${st.pts_favor_l5 || "3.1"}</strong></div>
+        <div class="m-cell"><span>Goles Contra</span><strong>${st.pts_contra || "2.95"}</strong></div>
         <div class="m-cell"><span>Power Play</span><strong>${st.pp_pct || "21.5"}%</strong></div>
         <div class="m-cell"><span>Penalty Kill</span><strong>${st.pk_pct || "80.2"}%</strong></div>
       </div>
       <div class="metrics-strip">
         <div class="m-cell"><span>Tiros / Juego</span><strong>${st.tiros_juego || "30.4"}</strong></div>
-        <div class="m-cell"><span>Portero</span><strong>${st.portero_nombre || "Titular"}</strong></div>
-        <div class="m-cell"><span>Estado Portero</span><strong>${st.portero_estado || "Probable"}</strong></div>
-        <div class="m-cell"><span>Save %</span><strong>${st.portero_sv_pct || "0.908"}</strong></div>
+        <div class="m-cell"><span>Save % Equipo</span><strong>${st.portero_sv_pct || "0.908"}</strong></div>
+        <div class="m-cell"><span>Racha Actual</span><strong>${st.racha || "-"}</strong></div>
+        <div class="m-cell"><span>Fatiga</span><strong>${st.back_to_back ? "Back-to-Back" : "Descanso normal"}</strong></div>
       </div>
     `;
   } else {
     gridHtml = `
       <div class="metrics-strip">
-        <div class="m-cell"><span>Off EPA/Play</span><strong style="color:var(--emerald);">${st.epa_off || "+0.04"}</strong></div>
-        <div class="m-cell"><span>Def EPA/Play</span><strong>${st.epa_def || "-0.02"}</strong></div>
-        <div class="m-cell"><span>Success Rate</span><strong>${st.success_rate || "45.2"}%</strong></div>
+        <div class="m-cell"><span>Pts Favor / Contra</span><strong style="color:var(--emerald);">${st.pts_favor || "22.0"} / ${st.pts_contra || "21.5"}</strong></div>
+        <div class="m-cell"><span>Pts Favor L5</span><strong>${st.pts_favor_l5 || "23.0"}</strong></div>
+        <div class="m-cell"><span>Yardas / Juego</span><strong>${st.yardas_juego || "340.0"}</strong></div>
         <div class="m-cell"><span>Red Zone %</span><strong>${st.red_zone_pct || "58.0"}%</strong></div>
+      </div>
+      <div class="metrics-strip">
+        <div class="m-cell"><span>Off EPA/Play</span><strong>${st.epa_off || "+0.04"}</strong></div>
+        <div class="m-cell"><span>Def EPA/Play</span><strong>${st.epa_def || "-0.02"}</strong></div>
+        <div class="m-cell"><span>3rd Down %</span><strong>${st.success_rate || "45.2"}%</strong></div>
+        <div class="m-cell"><span>Racha</span><strong>${st.racha || "-"}</strong></div>
       </div>
     `;
   }
+
+  const parciales = Array.isArray(st.parciales) && st.parciales.length
+    ? `<div class="metrics-strip">${st.parciales.map((p) => `<div class="m-cell"><span>Prom. ${p.periodo}</span><strong>${p.promedio}</strong></div>`).join("")}</div>`
+    : "";
+
+  const h2h = m.h2h || {};
+  const h2hHtml = (h2h.juegos && h2h.juegos.length)
+    ? `<div class="razon-box"><strong>⚔️ Serie Directa (H2H · ${h2h.serie}):</strong><br>${h2h.juegos.map((j) => `• ${j.fecha}: ${j.marcador} (Total: ${j.total})`).join("<br>")}</div>`
+    : `<div class="razon-box"><strong>⚔️ Serie Directa (H2H):</strong> ${h2h.serie || "Sin enfrentamientos previos esta temporada"}</div>`;
+
+  const climaHtml = (m.clima && m.clima.resumen)
+    ? `<div class="razon-box"><strong>🌤️ Estadio y Condiciones:</strong> ${m.clima.resumen}</div>`
+    : "";
 
   const bajas = (st.bajas_clave && st.bajas_clave.length) ? st.bajas_clave.join(", ") : "Sin bajas mayores confirmadas";
 
@@ -419,13 +435,16 @@ function openTeamModal(matchId, side) {
         ${logo ? `<img src="${logo}" style="width:38px; height:38px; object-fit:contain;">` : ""}
         <div>
           <h3 style="margin:0;">${nombre} (${abbr})</h3>
-          <div style="font-size:0.78rem; color:var(--text-muted);">${m.deporte} · Récord: ${rec} · Condición: ${isLocal ? "Local" : "Visitante"}</div>
+          <div style="font-size:0.78rem; color:var(--text-muted);">${m.deporte} · Récord: ${rec} · ${isLocal ? "Local" : "Visitante"}</div>
         </div>
       </div>
       <button class="pill" onclick="closeTeamModal()">✕</button>
     </div>
 
     ${gridHtml}
+    ${parciales}
+    ${h2hHtml}
+    ${climaHtml}
 
     <div class="razon-box">
       <strong>🏥 Reporte Médico y Rotación:</strong> ${bajas}
@@ -566,15 +585,18 @@ function renderPartidosTab() {
   el.innerHTML = matches.map((m) => {
     const sim = m.simulacion || {};
     const an = sim.analisis || {};
+    const scoreTxt = m.deporte === "NHL"
+      ? `${Number(sim.marcador_visitante || 0).toFixed(1)} - ${Number(sim.marcador_local || 0).toFixed(1)}`
+      : `${Math.round(sim.marcador_visitante || 0)} - ${Math.round(sim.marcador_local || 0)}`;
 
-    const propsHtml = (m.player_props || []).slice(0, 10).map((pr) => {
+    const propsHtml = (m.player_props || []).slice(0, 14).map((pr) => {
       const inBoleto = BOLETO.some((b) => b.id === pr.id);
       return `
         <div style="border-top:1px solid var(--border); padding-top:8px; margin-top:8px;">
           <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
             <div>
               <strong class="clickable-title" onclick="openPlayerModal('${pr.id}')">${pr.jugador}</strong> (${pr.equipo}) · ${pr.mercado}: <strong>${pr.pick} ${pr.linea}</strong> (${fmtOdds(pr.momio)})
-              <div style="font-size:0.73rem; color:var(--text-muted);">Proy: ${pr.proyeccion} · L5: ${pr.promedio_l5} · L10: ${pr.hit_rate_l10}% · EV +${pr.ev_pct}%</div>
+              <div style="font-size:0.73rem; color:var(--text-muted);">Proy: ${pr.proyeccion} · L5: ${pr.promedio_l5} · L10: ${pr.hit_rate_l10}% · EV ${pr.ev_pct > 0 ? "+" : ""}${pr.ev_pct}% · ${pr.fuente_momio || ""}</div>
             </div>
             <button class="btn-add-boleto ${inBoleto ? "added" : ""}" style="padding:5px 8px; font-size:0.72rem;" onclick="toggleBoletoById('${pr.id}')">
               ${inBoleto ? "✓" : "+ Boleto"}
@@ -583,6 +605,11 @@ function renderPartidosTab() {
         </div>
       `;
     }).join("");
+
+    const b2bBadges = [
+      m.stats_visitante?.back_to_back ? `${m.visitante_abbr} B2B` : "",
+      m.stats_local?.back_to_back ? `${m.local_abbr} B2B` : "",
+    ].filter(Boolean).join(" · ");
 
     return `
       <article class="card">
@@ -601,7 +628,7 @@ function renderPartidosTab() {
           </div>
 
           <div class="score-box">
-            <div class="num">${Math.round(sim.marcador_visitante || 0)} - ${Math.round(sim.marcador_local || 0)}</div>
+            <div class="num">${scoreTxt}</div>
             <div class="lbl">Proyección</div>
           </div>
 
@@ -638,17 +665,21 @@ function renderPartidosTab() {
           </div>
         </div>
 
-        <div style="display:flex; gap:6px; margin-bottom:6px;">
-          <button class="btn-explorer" onclick="openTeamModal('${m.id}', 'visitante')">📊 Stats ${m.visitante_abbr}</button>
-          <button class="btn-explorer" onclick="openTeamModal('${m.id}', 'local')">📊 Stats ${m.local_abbr}</button>
+        <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-bottom:6px;">
+          <button class="btn-explorer" style="margin-top:0;" onclick="openTeamModal('${m.id}', 'visitante')">📊 Stats ${m.visitante_abbr}</button>
+          <button class="btn-explorer" style="margin-top:0;" onclick="openTeamModal('${m.id}', 'local')">📊 Stats ${m.local_abbr}</button>
+          ${m.h2h?.serie ? `<span class="conf-chip">⚔️ H2H: ${m.h2h.serie}</span>` : ""}
+          ${b2bBadges ? `<span class="ev-chip" style="color:var(--amber); border-color:var(--amber);">⚠️ ${b2bBadges}</span>` : ""}
         </div>
+
+        ${m.deporte === "NFL" && m.clima?.resumen ? `<div style="font-size:0.75rem; color:var(--text-muted); margin-bottom:6px;">${m.clima.resumen}</div>` : ""}
 
         <details class="proplab-det" open>
           <summary>📊 ¿Por qué esta predicción? (10,000 Simulaciones)</summary>
           <div class="det-content">
             <p><strong>🎯 Ganador y Línea:</strong> ${an.por_que_ganador || ""}</p>
             <p><strong>🔢 Marcador y Total:</strong> ${an.por_que_marcador || ""}</p>
-            <p><strong>🏥 Bajas y Rotación:</strong> ${an.impacto_bajas || ""}</p>
+            <p><strong>🏥 Bajas y Contexto:</strong> ${an.impacto_bajas || ""}</p>
           </div>
         </details>
 
