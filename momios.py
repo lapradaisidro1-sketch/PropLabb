@@ -1,469 +1,291 @@
-"""Descarga MOMIOS REALES (Player Props + Game Lines: Moneyline, Spread, Totals)
-de casas de apuestas reales (PropLine API y/o The Odds API) para NBA, NHL y NFL
-de HOY hasta 2 DIAS SIGUIENTES. CERO momios de ESPN y CERO momios falsos -110."""
 import json
-import math
 import os
+import re
 import time
-import unicodedata
+import urllib.error
 import urllib.parse
 import urllib.request
-import datetime as dt
 
-ZONA = dt.timezone(dt.timedelta(hours=-7))  # Hermosillo, Sonora (MST)
-AHORA = dt.datetime.now(ZONA)
-HOY = AHORA.date()
-DIAS_ADELANTE = 2
+ODDS_BASE = "https://api.the-odds-api.com/v4/sports"
 
-PROPLINE_BASE = "https://api.prop-line.com/v1/sports"
-ODDSAPI_BASE = "https://api.the-odds-api.com/v4/sports"
-
-CASAS_PREF = [
-    "pinnacle", "draftkings", "fanduel", "betmgm", "caesars",
-    "bet365", "bovada", "betonlineag", "hardrockbet", "coderemx", "strendus"
-]
-
-MAPA_PROPS = {
-    "NBA": {
-        "player_points": "pts",
-        "player_rebounds": "reb",
-        "player_assists": "ast",
-        "player_threes": "tpm",
-        "player_points_rebounds_assists": "pra",
-        "player_points_rebounds": "pr",
-        "player_points_assists": "pa",
-        "player_rebounds_assists": "ra",
-        "player_steals": "stl",
-        "player_blocks": "blk",
-    },
-    "NHL": {
-        "player_goals": "g",
-        "player_assists": "as",
-        "player_points": "pt",
-        "player_shots_on_goal": "sog",
-        "player_power_play_points": "ppp",
-        "player_total_saves": "sv",
-    },
-    "NFL": {
-        "player_pass_yds": "pass",
-        "player_pass_completions": "comp",
-        "player_pass_tds": "pass_td",
-        "player_rush_yds": "rush",
-        "player_rush_attempts": "carries",
-        "player_reception_yds": "rec_yds",
-        "player_receptions": "rec",
-        "player_rush_reception_yds": "rush_rec",
-        "player_anytime_td": "td",
-    },
+SPORT_KEYS = {
+    "NBA": "basketball_nba",
+    "NHL": "icehockey_nhl",
+    "NFL": "americanfootball_nfl",
 }
 
-DEPORTE_KEYS = {
-    "NBA": ["basketball_nba"],
-    "NHL": ["icehockey_nhl", "hockey_nhl"],
-    "NFL": ["americanfootball_nfl", "football_nfl"],
+PROP_MARKETS = {
+    "NBA": "player_points,player_rebounds,player_assists,player_threes,player_points_rebounds_assists",
+    "NHL": "player_points,player_shots_on_goal,player_goals,player_assists",
+    "NFL": "player_pass_yds,player_rush_yds,player_reception_yds,player_receptions,player_anytime_td",
+}
+
+PROP_LABELS = {
+    "player_points": "Puntos",
+    "player_rebounds": "Rebotes",
+    "player_assists": "Asistencias",
+    "player_threes": "Triples",
+    "player_points_rebounds_assists": "Pts + Reb + Ast",
+    "player_shots_on_goal": "Tiros a Puerta",
+    "player_goals": "Goles",
+    "player_pass_yds": "Yardas Pase",
+    "player_rush_yds": "Yardas Carrera",
+    "player_reception_yds": "Yardas Recepción",
+    "player_receptions": "Recepciones",
+    "player_anytime_td": "Touchdown",
 }
 
 
-def limpio(texto):
-    t = unicodedata.normalize("NFKD", str(texto or "")).encode("ascii", "ignore").decode().lower()
-    partes = "".join(c for c in t if c.isalnum() or c == " ").split()
-    return " ".join(p for p in partes if p not in ("jr", "sr", "ii", "iii", "iv"))
+def norm_text(text):
+    if not text:
+        return ""
+    text = text.lower().strip()
+    replacements = {
+        "á": "a", "é": "e", "í": "i", "ó": "o", "ú": "u", "ñ": "n",
+        "la clippers": "los angeles clippers",
+        "la lakers": "los angeles lakers",
+        "ny rangers": "new york rangers",
+        "ny islanders": "new york islanders",
+        "ny giants": "new york giants",
+        "ny jets": "new york jets",
+        "nj devils": "new jersey devils",
+        "tb lightning": "tampa bay lightning",
+        "sj sharks": "san jose sharks",
+        "stl blues": "st louis blues",
+        "st. louis": "st louis",
+        "utah hockey club": "utah mammoth",
+    }
+    for k, v in replacements.items():
+        text = text.replace(k, v)
+    text = re.sub(r"[^a-z0-9\s]", "", text)
+    return re.sub(r"\s+", " ", text).strip()
 
 
-def palabras_eq(nombre):
-    t = unicodedata.normalize("NFKD", str(nombre or "")).encode("ascii", "ignore").decode().lower()
-    stop = {"the", "club", "city", "united", "new", "los", "san", "st", "state"}
-    return {w for w in "".join(c if c.isalnum() else " " for c in t).split() if len(w) > 2 and w not in stop}
-
-
-def impl_prob(amer):
-    if amer is None or amer == 0:
-        return None
-    return 100.0 / (amer + 100.0) if amer > 0 else (-amer) / (-amer + 100.0)
-
-
-def no_vig(over_am, under_am):
-    po, pu = impl_prob(over_am), impl_prob(under_am)
-    if not po or not pu or (po + pu) <= 0:
-        return None, None
-    s = po + pu
-    return round(po / s, 4), round(pu / s, 4)
-
-
-def pedir_json(url, headers=None, intentos=3):
-    for i in range(intentos):
-        try:
-            req = urllib.request.Request(url, headers=headers or {"User-Agent": "PropLab/3.0"})
-            with urllib.request.urlopen(req, timeout=35) as r:
-                return json.load(r)
-        except Exception as ex:
-            if i == intentos - 1:
-                raise
-            time.sleep(1.2 * (i + 1))
-
-
-def detectar_deporte_propline(clave, liga, disponibles):
-    for k in DEPORTE_KEYS[liga]:
-        if k in disponibles:
-            return k
-    return DEPORTE_KEYS[liga][0]
-
-
-def extraer_game_odds(evento):
-    """Extrae mejores momios reales de Moneyline, Spread y Total entre todas las casas."""
-    casas = {b["key"]: b for b in evento.get("bookmakers", [])}
-    orden = [k for k in CASAS_PREF if k in casas] + [k for k in casas if k not in CASAS_PREF]
-    home_name = evento.get("home_team", "")
-    away_name = evento.get("away_team", "")
-
-    h2h_books, spread_books, total_books = [], [], []
-    for k in orden:
-        b = casas[k]
-        title = b.get("title", k)
-        for m in b.get("markets", []):
-            if m.get("suspended_at") or m.get("line_type", "main") != "main":
-                continue
-            mk = m.get("key")
-            outs = m.get("outcomes", [])
-            if mk == "h2h":
-                hp = ap = None
-                for o in outs:
-                    if o.get("name") == home_name or o.get("side") == "home":
-                        hp = o.get("price")
-                    elif o.get("name") == away_name or o.get("side") == "away":
-                        ap = o.get("price")
-                if isinstance(hp, (int, float)) and isinstance(ap, (int, float)):
-                    h2h_books.append({"book": title, "home": round(hp), "away": round(ap)})
-            elif mk == "spreads":
-                hs = hp = as_ = ap = None
-                for o in outs:
-                    if o.get("name") == home_name or o.get("side") == "home":
-                        hs, hp = o.get("point"), o.get("price")
-                    elif o.get("name") == away_name or o.get("side") == "away":
-                        as_, ap = o.get("point"), o.get("price")
-                if hs is not None and isinstance(hp, (int, float)) and isinstance(ap, (int, float)):
-                    spread_books.append({"book": title, "home_line": float(hs), "home_odds": round(hp), "away_line": float(as_), "away_odds": round(ap)})
-            elif mk == "totals":
-                pt = op = up = None
-                for o in outs:
-                    nm = str(o.get("name", "")).lower()
-                    if nm == "over":
-                        pt, op = o.get("point"), o.get("price")
-                    elif nm == "under":
-                        up = o.get("price")
-                if pt is not None and isinstance(op, (int, float)) and isinstance(up, (int, float)):
-                    total_books.append({"book": title, "line": float(pt), "over": round(op), "under": round(up)})
-
-    out = {}
-    if h2h_books:
-        best_h = max(h2h_books, key=lambda x: x["home"])
-        best_a = max(h2h_books, key=lambda x: x["away"])
-        nv_h, nv_a = no_vig(h2h_books[0]["home"], h2h_books[0]["away"])
-        out["h2h"] = {
-            "home": best_h["home"],
-            "home_book": best_h["book"],
-            "away": best_a["away"],
-            "away_book": best_a["book"],
-            "nv_home": nv_h,
-            "nv_away": nv_a,
-            "books": h2h_books[:8],
-        }
-    if spread_books:
-        ref = spread_books[0]
-        same_line = [x for x in spread_books if x["home_line"] == ref["home_line"]]
-        best_h = max(same_line, key=lambda x: x["home_odds"])
-        best_a = max(same_line, key=lambda x: x["away_odds"])
-        out["spread"] = {
-            "home_line": ref["home_line"],
-            "home_odds": best_h["home_odds"],
-            "home_book": best_h["book"],
-            "away_line": ref["away_line"],
-            "away_odds": best_a["away_odds"],
-            "away_book": best_a["book"],
-            "books": spread_books[:8],
-        }
-    if total_books:
-        ref = total_books[0]
-        same_tot = [x for x in total_books if x["line"] == ref["line"]]
-        best_o = max(same_tot, key=lambda x: x["over"])
-        best_u = max(same_tot, key=lambda x: x["under"])
-        nv_o, nv_u = no_vig(ref["over"], ref["under"])
-        out["total"] = {
-            "line": ref["line"],
-            "over": best_o["over"],
-            "over_book": best_o["book"],
-            "under": best_u["under"],
-            "under_book": best_u["book"],
-            "nv_over": nv_o,
-            "nv_under": nv_u,
-            "books": total_books[:8],
-        }
-    return out
-
-
-def extraer_player_props(evento, mapa_mkt):
-    """Agrupa todas las lineas principales de cada jugador por mercado y elige mejor momio."""
-    casas = {b["key"]: b for b in evento.get("bookmakers", [])}
-    orden = [k for k in CASAS_PREF if k in casas] + [k for k in casas if k not in CASAS_PREF]
-    por_clave = {}
-
-    for k in orden:
-        b = casas[k]
-        title = b.get("title", k)
-        for m in b.get("markets", []):
-            if m.get("suspended_at") or m.get("key") not in mapa_mkt:
-                continue
-            if m.get("line_type", "main") != "main":
-                continue
-            mkt_code = mapa_mkt[m["key"]]
-            pares = {}
-            for o in m.get("outcomes", []):
-                lado = str(o.get("name", "")).lower()
-                desc = o.get("description") or o.get("player") or ""
-                pt = o.get("point")
-                pr = o.get("price")
-                if lado in ("over", "under") and desc and pt is not None and isinstance(pr, (int, float)):
-                    pares.setdefault((limpio(desc), float(pt)), {})[lado] = round(pr)
-                elif mkt_code == "td" and desc and isinstance(pr, (int, float)) and lado in ("yes", "over"):
-                    pares.setdefault((limpio(desc), 0.5), {})["over"] = round(pr)
-            for (jug_norm, punto), lados in pares.items():
-                if "over" not in lados:
-                    continue
-                under_pr = lados.get("under")
-                por_clave.setdefault((jug_norm, mkt_code), []).append({
-                    "book": title,
-                    "line": punto,
-                    "over": lados["over"],
-                    "under": under_pr,
-                })
-
-    salida = {}
-    for key, lista in por_clave.items():
-        # Elegir linea consensuada de la primera casa preferida y buscar mejores precios en esa linea
-        ref_line = lista[0]["line"]
-        en_linea = [x for x in lista if x["line"] == ref_line]
-        best_o = max(en_linea, key=lambda x: x["over"])
-        con_under = [x for x in en_linea if isinstance(x.get("under"), int)]
-        best_u = max(con_under, key=lambda x: x["under"]) if con_under else None
-        nv_o, nv_u = no_vig(best_o["over"], best_u["under"] if best_u else None)
-        salida[key] = {
-            "line": ref_line,
-            "over": best_o["over"],
-            "over_book": best_o["book"],
-            "under": best_u["under"] if best_u else None,
-            "under_book": best_u["book"] if best_u else None,
-            "book": best_o["book"],
-            "has_real_odds": True,
-            "nv_over": nv_o,
-            "nv_under": nv_u,
-            "books": lista[:10],
-        }
-    return salida
-
-
-def tracking_movimiento(datos, equipos_data):
-    """Guarda apertura en datos/lineas.json y calcula movimiento de linea/momio."""
-    ruta = "datos/lineas.json"
+def american_to_decimal(odds):
     try:
-        with open(ruta, encoding="utf-8") as f:
-            ant = json.load(f)
-    except Exception:
-        ant = {}
-    hoy_str = HOY.isoformat()
-    nuevo = {}
-
-    for liga in ("NBA", "NHL", "NFL"):
-        for p in datos.get(liga, []):
-            for pr in p.get("props", []):
-                if not pr.get("has_real_odds"):
-                    continue
-                k = f"PROP|{liga}|{p['id']}|{pr['m']}"
-                prev = ant.get(k)
-                ap = prev if prev and prev.get("d") == hoy_str else {
-                    "d": hoy_str,
-                    "line": pr["line"],
-                    "over": pr["over"],
-                    "under": pr["under"],
-                }
-                nuevo[k] = ap
-                if (ap["line"], ap["over"], ap["under"]) != (pr["line"], pr["over"], pr["under"]):
-                    pr["mov"] = {"line": ap["line"], "over": ap["over"], "under": ap["under"]}
-
-        for g in equipos_data.get("leagues", {}).get(liga, {}).get("next", []):
-            tot = g.get("odds", {}).get("total")
-            if tot:
-                k = f"GAME_TOT|{liga}|{g['id']}"
-                prev = ant.get(k)
-                ap = prev if prev and prev.get("d") == hoy_str else {"d": hoy_str, "line": tot["line"], "over": tot["over"], "under": tot["under"]}
-                nuevo[k] = ap
-                if (ap["line"], ap["over"], ap["under"]) != (tot["line"], tot["over"], tot["under"]):
-                    tot["mov"] = {"line": ap["line"], "over": ap["over"], "under": ap["under"]}
-
-    os.makedirs("datos", exist_ok=True)
-    with open(ruta, "w", encoding="utf-8") as f:
-        json.dump(nuevo, f, separators=(",", ":"))
+        o = int(odds)
+    except (ValueError, TypeError):
+        return 1.91
+    if o > 0:
+        return round(1.0 + (o / 100.0), 4)
+    elif o < 0:
+        return round(1.0 + (100.0 / abs(o)), 4)
+    return 1.91
 
 
-def main():
-    pl_key = os.environ.get("PROPLINE_API_KEY", "").strip()
-    oa_key = os.environ.get("THE_ODDS_API_KEY", "").strip()
+def american_to_implied(odds):
+    try:
+        o = int(odds)
+    except (ValueError, TypeError):
+        return 0.5238
+    if o > 0:
+        return 100.0 / (o + 100.0)
+    elif o < 0:
+        return abs(o) / (abs(o) + 100.0)
+    return 0.5238
 
-    with open("sitio/data.json", encoding="utf-8") as f:
-        datos = json.load(f)
-    with open("sitio/equipos.json", encoding="utf-8") as f:
-        equipos_data = json.load(f)
 
-    if not pl_key and not oa_key:
-        datos["momios_status"] = "Sin clave API configurada (PROPLINE_API_KEY o THE_ODDS_API_KEY). Mostrando líneas estadísticas sin momios simulados."
-        print(datos["momios_status"])
-        with open("sitio/data.json", "w", encoding="utf-8") as f:
-            json.dump(datos, f, ensure_ascii=False, separators=(",", ":"))
-        return
+def decimal_to_american(dec):
+    if dec <= 1.01:
+        return -10000
+    if dec >= 2.0:
+        return int(round((dec - 1.0) * 100))
+    return int(round(-100.0 / (dec - 1.0)))
 
-    disp_propline = set()
-    if pl_key:
-        try:
-            sp_list = pedir_json(PROPLINE_BASE, headers={"X-API-Key": pl_key, "User-Agent": "PropLab/3.0"})
-            disp_propline = {x.get("key") for x in sp_list if isinstance(x, dict)}
-        except Exception as ex:
-            print("Aviso listado deportes PropLine:", ex)
 
-    total_props_reales = 0
-    total_juegos_reales = 0
-    fuente_usada = "PropLine API" if pl_key else "The Odds API"
+def prob_to_american(prob):
+    p = max(0.02, min(0.98, float(prob)))
+    if p >= 0.5:
+        return int(round(-(p / (1.0 - p)) * 100))
+    return int(round(((1.0 - p) / p) * 100))
 
-    for liga in ("NBA", "NHL", "NFL"):
-        jugadores = {limpio(p["name"]): p for p in datos.get(liga, [])}
-        partidos_eq = equipos_data.get("leagues", {}).get(liga, {}).get("next", [])
-        if not jugadores and not partidos_eq:
+
+def remove_vig(odds_a, odds_b):
+    pa = american_to_implied(odds_a)
+    pb = american_to_implied(odds_b)
+    total = pa + pb
+    if total <= 0:
+        return 0.5, 0.5
+    return pa / total, pb / total
+
+
+def fetch_json(url, timeout=15):
+    req = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": "PropLab-Analytics/2.0",
+            "Accept": "application/json",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            remaining = resp.headers.get("x-requests-remaining", "?")
+            raw = resp.read().decode("utf-8")
+            return json.loads(raw), remaining
+    except urllib.error.HTTPError as e:
+        print(f"[Momios] HTTP {e.code} en {url.split('?')[0]}")
+        return None, None
+    except Exception as e:
+        print(f"[Momios] Error de red: {e}")
+        return None, None
+
+
+def _select_best_bookmaker(bookmakers):
+    priority = ["draftkings", "fanduel", "betmgm", "caesars", "pointsbetus", "bovada", "betonlineag"]
+    by_key = {b.get("key", ""): b for b in bookmakers}
+    for p in priority:
+        if p in by_key:
+            return by_key[p]
+    return bookmakers[0] if bookmakers else None
+
+
+def fetch_all_odds(games_by_league):
+    api_key = os.environ.get("ODDS_API_KEY", "").strip()
+    result = {
+        "api_configured": bool(api_key),
+        "credits_remaining": None,
+        "games": {},
+        "props": {},
+    }
+
+    if not api_key:
+        print("[Momios] ODDS_API_KEY no configurada. Usando líneas ESPN + Modelo PropLab.")
+        return result
+
+    for league, games in games_by_league.items():
+        if not games:
+            continue
+        sport_key = SPORT_KEYS.get(league)
+        if not sport_key:
             continue
 
-        eventos = []
-        if pl_key:
-            dep = detectar_deporte_propline(pl_key, liga, disp_propline)
-            try:
-                eventos = pedir_json(
-                    f"{PROPLINE_BASE}/{dep}/odds?markets=h2h,spreads,totals",
-                    headers={"X-API-Key": pl_key, "User-Agent": "PropLab/3.0"},
-                )
-            except Exception as ex:
-                print(f"Error game odds PropLine {liga}: {ex}")
-        elif oa_key:
-            dep = DEPORTE_KEYS[liga][0]
-            try:
-                eventos = pedir_json(
-                    f"{ODDSAPI_BASE}/{dep}/odds?apiKey={oa_key}&regions=us,eu&markets=h2h,spreads,totals&oddsFormat=american"
-                )
-            except Exception as ex:
-                print(f"Error game odds TheOddsAPI {liga}: {ex}")
+        url = (
+            f"{ODDS_BASE}/{sport_key}/odds/"
+            f"?apiKey={urllib.parse.quote(api_key)}"
+            f"&regions=us&markets=h2h,spreads,totals&oddsFormat=american"
+        )
+        events_data, remaining = fetch_json(url)
+        if remaining is not None:
+            result["credits_remaining"] = remaining
+        if not events_data or not isinstance(events_data, list):
+            continue
 
-        for ev in eventos:
-            try:
-                inicio = dt.datetime.fromisoformat(ev["commence_time"].replace("Z", "+00:00")).astimezone(ZONA)
-            except Exception:
-                continue
-            if not (HOY <= inicio.date() <= HOY + dt.timedelta(days=DIAS_ADELANTE)):
-                continue
-            dia_dm = inicio.strftime("%d/%m")
-            ev_h_words = palabras_eq(ev.get("home_team", ""))
-            ev_a_words = palabras_eq(ev.get("away_team", ""))
-
-            # 1. Asignar momios reales al partido
-            g_odds = extraer_game_odds(ev)
-            if g_odds:
-                for g in partidos_eq:
-                    if g["time"][:5] == dia_dm and (palabras_eq(g["home_name"]) & ev_h_words) and (palabras_eq(g["away_name"]) & ev_a_words):
-                        g["odds"] = g_odds
-                        total_juegos_reales += 1
-                        break
-
-            # 2. Descargar player props reales del evento
-            mkts_str = ",".join(MAPA_PROPS[liga].keys())
-            ev_props_data = None
-            try:
-                if pl_key:
-                    dep = detectar_deporte_propline(pl_key, liga, disp_propline)
-                    ev_props_data = pedir_json(
-                        f"{PROPLINE_BASE}/{dep}/events/{ev['id']}/odds?markets={mkts_str}",
-                        headers={"X-API-Key": pl_key, "User-Agent": "PropLab/3.0"},
-                    )
-                elif oa_key:
-                    dep = DEPORTE_KEYS[liga][0]
-                    ev_props_data = pedir_json(
-                        f"{ODDSAPI_BASE}/{dep}/events/{ev['id']}/odds?apiKey={oa_key}&regions=us&markets={mkts_str}&oddsFormat=american"
-                    )
-                time.sleep(0.35)
-            except Exception as ex:
-                print(f"  aviso props {liga} {ev.get('id')}: {ex}")
+        for ev in events_data:
+            home_norm = norm_text(ev.get("home_team", ""))
+            away_norm = norm_text(ev.get("away_team", ""))
+            ev_id = ev.get("id", "")
+            book = _select_best_bookmaker(ev.get("bookmakers", []))
+            if not book:
                 continue
 
-            if not ev_props_data:
-                continue
+            book_title = book.get("title", "Sportsbook")
+            parsed_game = {
+                "odds_event_id": ev_id,
+                "bookmaker": book_title,
+                "real": True,
+                "h2h": {},
+                "spreads": {},
+                "totals": {},
+            }
 
-            props_mapa = extraer_player_props(ev_props_data, MAPA_PROPS[liga])
-            for (jug_norm, mkt_code), real in props_mapa.items():
-                p = jugadores.get(jug_norm)
-                if not p or p["time"][:5] != dia_dm:
+            for m in book.get("markets", []):
+                mkey = m.get("key")
+                outcomes = m.get("outcomes", [])
+                if mkey == "h2h":
+                    for o in outcomes:
+                        oname = norm_text(o.get("name", ""))
+                        if oname == home_norm or home_norm in oname or oname in home_norm:
+                            parsed_game["h2h"]["home"] = int(o.get("price", -110))
+                        elif oname == away_norm or away_norm in oname or oname in away_norm:
+                            parsed_game["h2h"]["away"] = int(o.get("price", -110))
+                elif mkey == "spreads":
+                    for o in outcomes:
+                        oname = norm_text(o.get("name", ""))
+                        entry = {"point": float(o.get("point", 0)), "price": int(o.get("price", -110))}
+                        if oname == home_norm or home_norm in oname or oname in home_norm:
+                            parsed_game["spreads"]["home"] = entry
+                        elif oname == away_norm or away_norm in oname or oname in away_norm:
+                            parsed_game["spreads"]["away"] = entry
+                elif mkey == "totals":
+                    for o in outcomes:
+                        oname = o.get("name", "").lower()
+                        entry = {"point": float(o.get("point", 0)), "price": int(o.get("price", -110))}
+                        if oname == "over":
+                            parsed_game["totals"]["over"] = entry
+                        elif oname == "under":
+                            parsed_game["totals"]["under"] = entry
+
+            match_key = f"{league}:{away_norm}@{home_norm}"
+            result["games"][match_key] = parsed_game
+
+        # Consultar Player Props para los partidos de hoy/mañana (máx. 6 por liga para cuidar cuota)
+        matched_today = [
+            g for g in games if g.get("day_offset", 9) in (0, 1)
+        ][:6]
+
+        for g in matched_today:
+            h_n = norm_text(g.get("home_name", ""))
+            a_n = norm_text(g.get("away_name", ""))
+            g_odds = None
+            for k, v in result["games"].items():
+                if not k.startswith(f"{league}:"):
                     continue
-                prop_obj = next((x for x in p["props"] if x["m"] == mkt_code), None)
-                if prop_obj:
-                    prop_obj.update(real)
-                    vals = [float(g[mkt_code]) for g in p["log"] if g.get("cur")]
-                    prop_obj["streak_over"] = sum(1 for _ in iter(lambda: None, None))  # reset
-                    s_o = s_u = 0
-                    for v in vals:
-                        if v > real["line"]:
-                            s_o += 1
-                        else:
-                            break
-                    for v in vals:
-                        if v < real["line"]:
-                            s_u += 1
-                        else:
-                            break
-                    prop_obj["streak_over"] = s_o
-                    prop_obj["streak_under"] = s_u
-                    total_props_reales += 1
-                else:
-                    # Agregar mercado nuevo que la casa ofrece aunque no estaba precalculado
-                    vals = [float(g.get(mkt_code, 0)) for g in p["log"] if g.get("cur")]
-                    if vals:
-                        s_o = s_u = 0
-                        for v in vals:
-                            if v > real["line"]:
-                                s_o += 1
-                            else:
-                                break
-                        for v in vals:
-                            if v < real["line"]:
-                                s_u += 1
-                            else:
-                                break
-                        nuevo_p = {
-                            "m": mkt_code,
-                            "ref_line": real["line"],
-                            "std": round((sum((x - sum(vals)/len(vals))**2 for x in vals)/len(vals))**0.5, 2),
-                            "streak_over": s_o,
-                            "streak_under": s_u,
+                if (h_n in k or k.endswith(h_n)) and (a_n in k or a_n.split()[-1] in k):
+                    g_odds = v
+                    break
+            if not g_odds or not g_odds.get("odds_event_id"):
+                continue
+
+            ev_id = g_odds["odds_event_id"]
+            markets = PROP_MARKETS.get(league, "")
+            prop_url = (
+                f"{ODDS_BASE}/{sport_key}/events/{ev_id}/odds"
+                f"?apiKey={urllib.parse.quote(api_key)}"
+                f"&regions=us&markets={markets}&oddsFormat=american"
+            )
+            time.sleep(0.35)
+            prop_data, rem = fetch_json(prop_url)
+            if rem is not None:
+                result["credits_remaining"] = rem
+            if not prop_data or not isinstance(prop_data, dict):
+                continue
+
+            p_book = _select_best_bookmaker(prop_data.get("bookmakers", []))
+            if not p_book:
+                continue
+
+            game_id = g["id"]
+            result["props"][game_id] = []
+            by_player_market = {}
+
+            for m in p_book.get("markets", []):
+                mkey = m.get("key", "")
+                stat_label = PROP_LABELS.get(mkey, mkey)
+                for o in m.get("outcomes", []):
+                    player_raw = o.get("description") or o.get("name", "")
+                    side = o.get("name", "").lower()
+                    point = o.get("point")
+                    price = o.get("price")
+                    if not player_raw or point is None or price is None:
+                        continue
+                    pkey = (norm_text(player_raw), mkey, float(point))
+                    if pkey not in by_player_market:
+                        by_player_market[pkey] = {
+                            "player_name": player_raw,
+                            "player_norm": norm_text(player_raw),
+                            "market_key": mkey,
+                            "stat_label": stat_label,
+                            "line": float(point),
+                            "over_odds": None,
+                            "under_odds": None,
+                            "bookmaker": p_book.get("title", "Sportsbook"),
+                            "real": True,
                         }
-                        nuevo_p.update(real)
-                        p["props"].append(nuevo_p)
-                        total_props_reales += 1
+                    if side == "over":
+                        by_player_market[pkey]["over_odds"] = int(price)
+                    elif side == "under":
+                        by_player_market[pkey]["under_odds"] = int(price)
 
-    hora_mst = dt.datetime.now(ZONA).strftime("%H:%M MST")
-    datos["momios_status"] = f"{total_props_reales} player props y {total_juegos_reales} partidos con momios reales ({fuente_usada} · {hora_mst})."
-    print(datos["momios_status"])
+            result["props"][game_id] = list(by_player_market.values())
 
-    tracking_movimiento(datos, equipos_data)
-
-    with open("sitio/data.json", "w", encoding="utf-8") as f:
-        json.dump(datos, f, ensure_ascii=False, separators=(",", ":"))
-    with open("sitio/equipos.json", "w", encoding="utf-8") as f:
-        json.dump(equipos_data, f, ensure_ascii=False, separators=(",", ":"))
-
-
-if __name__ == "__main__":
-    try:
-        main()
-    except Exception as ex:
-        print("ERROR momios.py:", repr(ex))
+    return result
