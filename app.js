@@ -1,500 +1,372 @@
-const state = {
-  data: null,
-  tab: "picks",
-  league: "ALL",
-  day: "ALL",
-  chip: "ALL",
-  search: "",
-  bankroll: Number(localStorage.getItem("proplab_bankroll") || 5000),
-  slip: JSON.parse(localStorage.getItem("proplab_slip") || "[]"),
-};
+let DATA = null;
+let FILTRO_DEPORTE = "TODOS";
+let FILTRO_DIA = "TODOS";
+let TAB_ACTUAL = "partidos";
+let PARLAY = [];
 
-function fmtOdds(odds) {
-  const n = Number(odds);
-  if (Number.isNaN(n)) return "-110";
-  return n > 0 ? `+${n}` : `${n}`;
+function formatMomio(m) {
+  if (m === null || m === undefined) return "-110";
+  return m > 0 ? `+${m}` : `${m}`;
 }
 
-function fmtMXN(val) {
-  return `$${Number(val || 0).toLocaleString("es-MX", {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
-  })} MXN`;
+function momioADecimal(m) {
+  if (!m || m === 0) return 1.91;
+  return m > 0 ? 1 + m / 100 : 1 + 100 / Math.abs(m);
 }
 
-function saveSlip() {
-  localStorage.setItem("proplab_slip", JSON.stringify(state.slip));
-  document.getElementById("slipCount").textContent = state.slip.length;
+function decimalAMomio(dec) {
+  if (dec <= 1.01) return -10000;
+  if (dec >= 2.0) return Math.round((dec - 1) * 100);
+  return Math.round(-100 / (dec - 1));
 }
 
-function toggleSlip(pickId) {
-  const idx = state.slip.findIndex((p) => p.id === pickId);
-  if (idx >= 0) {
-    state.slip.splice(idx, 1);
-  } else {
-    const found = (state.data?.picks || []).find((p) => p.id === pickId);
-    if (found) state.slip.push(found);
-  }
-  saveSlip();
-  render();
+function toggleTheme() {
+  const html = document.documentElement;
+  const next = html.getAttribute("data-theme") === "dark" ? "light" : "dark";
+  html.setAttribute("data-theme", next);
 }
 
-function matchesCommonFilters(item) {
-  if (state.league !== "ALL" && item.league !== state.league) return false;
-  if (state.day !== "ALL" && String(item.day_offset) !== state.day) return false;
-  if (state.search) {
-    const q = state.search.toLowerCase();
-    const hay = `${item.entity || ""} ${item.name || ""} ${item.matchup || ""} ${item.home_name || ""} ${item.away_name || ""} ${item.market || ""} ${item.selection || ""}`.toLowerCase();
-    if (!hay.includes(q)) return false;
-  }
-  return true;
-}
+function cambiarTab(tab, btn) {
+  TAB_ACTUAL = tab;
+  document.querySelectorAll(".nav-tabs .btn").forEach((b) => b.classList.remove("active"));
+  btn.classList.add("active");
 
-function filterPicks(list) {
-  return list.filter((p) => {
-    if (!matchesCommonFilters(p)) return false;
-    if (state.chip === "REAL" && !p.real_odds) return false;
-    if (state.chip === "PROP" && p.type !== "prop") return false;
-    if (state.chip === "GAME" && p.type !== "game") return false;
-    if (state.chip === "INJURY" && !p.has_injury_boost) return false;
-    if (state.chip === "STREAK" && !p.is_streak_4) return false;
-    return true;
+  ["partidos", "picks", "props", "herramientas"].forEach((t) => {
+    document.getElementById(`vista-${t}`).classList.toggle("hidden", t !== tab);
   });
+
+  document.getElementById("filtros-bar").classList.toggle("hidden", tab === "herramientas");
+  renderTodo();
 }
 
-function renderPickCard(p) {
-  const inSlip = state.slip.some((s) => s.id === p.id);
-  const stakeMXN = Math.round((state.bankroll * (p.kelly_pct || 0)) / 100);
-  const title = p.type === "prop" ? `${p.player_name} · ${p.selection}` : p.entity;
-
-  let l5Html = "";
-  if (p.type === "prop" && Array.isArray(p.l5_values)) {
-    const bars = p.l5_values
-      .map((v) => {
-        const hit = p.side === "Over" ? v > p.line : v < p.line;
-        return `<span class="l5-pill ${hit ? "l5-hit" : ""}">${v}</span>`;
-      })
-      .join("");
-    l5Html = `
-      <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.76rem;color:var(--muted);">
-        <span>Últimos 5 (${p.streak_hits}/${p.streak_sample}):</span>
-        <div class="l5-bars">${bars}</div>
-      </div>`;
-  }
-
-  return `
-    <article class="card">
-      <div class="card-top">
-        <div style="display:flex;gap:5px;flex-wrap:wrap;">
-          <span class="tag">${p.league} · ${p.day_label}</span>
-          <span class="tag ${p.real_odds ? "tag-real" : ""}">${p.real_odds ? `✅ ${p.bookmaker}` : "📐 Modelo PropLab"}</span>
-          ${p.has_injury_boost ? `<span class="tag tag-boost">🩹 Boost Lesión</span>` : ""}
-          ${p.is_streak_4 ? `<span class="tag tag-streak">🔥 Racha ${p.streak_hits}/${p.streak_sample}</span>` : ""}
-        </div>
-        <strong style="font-size:0.95rem;color:var(--green);">${fmtOdds(p.odds)}</strong>
-      </div>
-
-      <div>
-        <div class="pick-title">${title}</div>
-        <div class="pick-sub">${p.matchup} · ${p.time_mst} · Proyección: <strong>${p.projection}</strong></div>
-        ${p.injury_note ? `<div class="pick-sub" style="color:var(--amber);margin-top:3px;">${p.injury_note}</div>` : ""}
-      </div>
-
-      ${l5Html}
-
-      <div class="metrics-grid">
-        <div>
-          <div class="metric-lbl">Prob. Real</div>
-          <div class="metric-val">${p.model_prob}%</div>
-        </div>
-        <div>
-          <div class="metric-lbl">Edge</div>
-          <div class="metric-val ${p.edge > 0 ? "pos" : ""}">${p.edge > 0 ? `+${p.edge}%` : `${p.edge}%`}</div>
-        </div>
-        <div>
-          <div class="metric-lbl">EV %</div>
-          <div class="metric-val ${p.ev > 0 ? "pos" : ""}">${p.ev > 0 ? `+${p.ev}%` : `${p.ev}%`}</div>
-        </div>
-        <div>
-          <div class="metric-lbl">1/4 Kelly</div>
-          <div class="metric-val">${stakeMXN > 0 ? fmtMXN(stakeMXN) : "—"}</div>
-        </div>
-      </div>
-
-      <div class="card-actions">
-        <button class="btn ${inSlip ? "btn-primary" : ""}" onclick="toggleSlip('${p.id}')">
-          ${inSlip ? "✓ En Boleto" : "+ Agregar al Boleto"}
-        </button>
-      </div>
-    </article>
-  `;
+function filtrarDeporte(dep, btn) {
+  FILTRO_DEPORTE = dep;
+  btn.parentElement.querySelectorAll("button").forEach((b) => {
+    if (["Todos", "🏀 NBA", "🏒 NHL", "🏈 NFL"].includes(b.textContent.trim())) {
+      b.classList.remove("active");
+    }
+  });
+  btn.classList.add("active");
+  renderTodo();
 }
 
-function renderGameCard(g) {
-  const injHome = (g.injuries?.[g.home_abbr] || []).slice(0, 3).map((i) => `${i.name} (${i.status})`).join(", ");
-  const injAway = (g.injuries?.[g.away_abbr] || []).slice(0, 3).map((i) => `${i.name} (${i.status})`).join(", ");
-
-  return `
-    <article class="card">
-      <div class="card-top">
-        <span class="tag">${g.league} · ${g.day_label} · ${g.time_mst}</span>
-        <span class="tag ${g.real_odds ? "tag-real" : ""}">${g.bookmaker}</span>
-      </div>
-
-      <div class="score-box">
-        <div class="team-col">
-          <strong>${g.away_name}</strong>
-          <span class="pick-sub">Récord: ${g.away_record} · Win ${g.away_win_prob}%</span>
-        </div>
-        <div class="team-score">${g.proj_away}</div>
-      </div>
-
-      <div class="score-box">
-        <div class="team-col">
-          <strong>${g.home_name}</strong>
-          <span class="pick-sub">Récord: ${g.home_record} · Win ${g.home_win_prob}%</span>
-        </div>
-        <div class="team-score">${g.proj_home}</div>
-      </div>
-
-      <div class="metrics-grid">
-        <div>
-          <div class="metric-lbl">Total Proy.</div>
-          <div class="metric-val">${g.proj_total}</div>
-        </div>
-        <div>
-          <div class="metric-lbl">Línea Total</div>
-          <div class="metric-val">${g.market_total}</div>
-        </div>
-        <div>
-          <div class="metric-lbl">Spread Loc</div>
-          <div class="metric-val">${g.market_spread > 0 ? `+${g.market_spread}` : g.market_spread}</div>
-        </div>
-        <div>
-          <div class="metric-lbl">Ritmo/Pace</div>
-          <div class="metric-val">${g.pace_est}</div>
-        </div>
-      </div>
-
-      ${injAway || injHome ? `
-        <div class="pick-sub" style="font-size:0.75rem;">
-          ${injAway ? `<div><strong>${g.away_abbr} Bajas:</strong> ${injAway}</div>` : ""}
-          ${injHome ? `<div><strong>${g.home_abbr} Bajas:</strong> ${injHome}</div>` : ""}
-        </div>` : ""}
-    </article>
-  `;
+function filtrarDia(dia, btn) {
+  FILTRO_DIA = dia;
+  btn.parentElement.querySelectorAll("button").forEach((b) => {
+    if (["Hoy + Mañana", "Hoy", "Mañana"].includes(b.textContent.trim())) {
+      b.classList.remove("active");
+    }
+  });
+  btn.classList.add("active");
+  renderTodo();
 }
 
-function renderPlayerCard(pl) {
-  if (!matchesCommonFilters(pl)) return "";
-  if (state.chip === "INJURY" && !pl.has_injury_boost) return "";
-
-  const propsRows = (pl.props || [])
-    .map(
-      (pr) => `
-      <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 8px;background:var(--surface-2);border-radius:8px;font-size:0.8rem;">
-        <div>
-          <strong>${pr.selection}</strong>
-          <span class="pick-sub"> · Proy: ${pr.projection} · L5: ${pr.streak_hits}/${pr.streak_sample}</span>
-        </div>
-        <button class="tag ${pr.ev > 0 ? "tag-real" : ""}" style="border:none;cursor:pointer;" onclick="toggleSlip('${pr.id}')">
-          ${fmtOdds(pr.odds)} (${pr.ev > 0 ? `+${pr.ev}%` : `${pr.ev}%`})
-        </button>
-      </div>`
-    )
-    .join("");
-
-  return `
-    <article class="card">
-      <div class="card-top">
-        <div>
-          <div class="pick-title">${pl.name} <span class="tag">${pl.team} · ${pl.position || pl.league}</span></div>
-          <div class="pick-sub">${pl.matchup} · ${pl.day_label}</div>
-        </div>
-        ${pl.has_injury_boost ? `<span class="tag tag-boost">🩹 Boost</span>` : ""}
-      </div>
-      ${pl.injury_note ? `<div class="pick-sub" style="color:var(--amber);">${pl.injury_note}</div>` : ""}
-      <div style="display:flex;flex-direction:column;gap:6px;">${propsRows}</div>
-    </article>
-  `;
+function agregarAParlay(id, seleccion, partido, momio, prob) {
+  if (PARLAY.some((p) => p.id === id)) return;
+  PARLAY.push({ id, seleccion, partido, momio, prob });
+  document.getElementById("stat-parlay").textContent = PARLAY.length;
+  renderParlay();
 }
 
-function renderTools() {
-  return `
-    <article class="card">
-      <div class="pick-title">📐 Calculadora Criterio de Kelly</div>
-      <div class="pick-sub">Calcula el monto óptimo en MXN según tu ventaja real.</div>
-      <label class="pick-sub">Momio Americano (ej. -110 o +145)
-        <input id="kOdds" class="tool-input" type="number" value="-110" />
-      </label>
-      <label class="pick-sub">Probabilidad Estimada (%)
-        <input id="kProb" class="tool-input" type="number" value="58" />
-      </label>
-      <button class="btn btn-primary" onclick="calcKellyTool()">Calcular Apuesta</button>
-      <div id="kResult" class="pick-sub" style="font-weight:700;color:var(--green);"></div>
-    </article>
-
-    <article class="card">
-      <div class="pick-title">🔄 Conversor de Momios y Probabilidad</div>
-      <div class="pick-sub">Convierte momios americanos a decimal y probabilidad implícita.</div>
-      <label class="pick-sub">Momio Americano
-        <input id="cOdds" class="tool-input" type="number" value="+120" />
-      </label>
-      <button class="btn btn-primary" onclick="calcOddsTool()">Convertir</button>
-      <div id="cResult" class="pick-sub" style="font-weight:700;color:var(--green);"></div>
-    </article>
-
-    <article class="card">
-      <div class="pick-title">⚖️ Calculadora de Cobertura (Hedge)</div>
-      <div class="pick-sub">Asegura ganancia garantizada en vivo o antes del último pick de un parlay.</div>
-      <label class="pick-sub">Monto Apostado Original (MXN)
-        <input id="hStake" class="tool-input" type="number" value="500" />
-      </label>
-      <label class="pick-sub">Pago Potencial Original (MXN)
-        <input id="hPayout" class="tool-input" type="number" value="2200" />
-      </label>
-      <label class="pick-sub">Momio Americano de Cobertura
-        <input id="hOdds" class="tool-input" type="number" value="-115" />
-      </label>
-      <button class="btn btn-primary" onclick="calcHedgeTool()">Calcular Cobertura</button>
-      <div id="hResult" class="pick-sub" style="font-weight:700;color:var(--green);"></div>
-    </article>
-  `;
+function quitarDeParlay(id) {
+  PARLAY = PARLAY.filter((p) => p.id !== id);
+  document.getElementById("stat-parlay").textContent = PARLAY.length;
+  renderParlay();
 }
 
-window.calcKellyTool = function () {
-  const odds = Number(document.getElementById("kOdds").value);
-  const prob = Number(document.getElementById("kProb").value) / 100;
-  const dec = odds > 0 ? 1 + odds / 100 : 1 + 100 / Math.abs(odds);
-  const b = dec - 1;
-  const full = b > 0 ? (b * prob - (1 - prob)) / b : 0;
-  const quarter = Math.max(0, full * 0.25);
-  const amount = Math.round(state.bankroll * quarter);
-  document.getElementById("kResult").textContent =
-    full <= 0
-      ? "Sin ventaja matemática (+EV negativo). No apostar."
-      : `1/4 Kelly: ${(quarter * 100).toFixed(2)}% del bankroll = ${fmtMXN(amount)}`;
-};
+function limpiarParlay() {
+  PARLAY = [];
+  document.getElementById("stat-parlay").textContent = "0";
+  renderParlay();
+}
 
-window.calcOddsTool = function () {
-  const odds = Number(document.getElementById("cOdds").value);
-  const dec = odds > 0 ? 1 + odds / 100 : 1 + 100 / Math.abs(odds);
-  const imp = odds > 0 ? 100 / (odds + 100) : Math.abs(odds) / (Math.abs(odds) + 100);
-  document.getElementById("cResult").textContent =
-    `Decimal: ${dec.toFixed(3)} · Probabilidad implícita: ${(imp * 100).toFixed(2)}%`;
-};
-
-window.calcHedgeTool = function () {
-  const stake = Number(document.getElementById("hStake").value);
-  const payout = Number(document.getElementById("hPayout").value);
-  const odds = Number(document.getElementById("hOdds").value);
-  const dec = odds > 0 ? 1 + odds / 100 : 1 + 100 / Math.abs(odds);
-  const hedgeStake = payout / dec;
-  const guaranteedProfit = payout - stake - hedgeStake;
-  document.getElementById("hResult").textContent =
-    `Apostar ${fmtMXN(hedgeStake)} en cobertura → Ganancia neta garantizada: ${fmtMXN(guaranteedProfit)}`;
-};
-
-function renderSlipDrawer() {
-  const itemsEl = document.getElementById("slipItems");
-  const sumEl = document.getElementById("slipSummary");
-
-  if (!state.slip.length) {
-    itemsEl.innerHTML = `<p class="pick-sub">Tu boleto está vacío. Agrega picks desde las tarjetas para simular un Parlay +EV.</p>`;
-    sumEl.innerHTML = "";
+function renderPartidos() {
+  const cont = document.getElementById("vista-partidos");
+  if (!DATA || !DATA.partidos) {
+    cont.innerHTML = `<div class="card">No hay partidos disponibles en este momento.</div>`;
     return;
   }
 
-  let combDec = 1.0;
-  let combProb = 1.0;
+  const lista = DATA.partidos.filter((p) => {
+    const okDep = FILTRO_DEPORTE === "TODOS" || p.deporte === FILTRO_DEPORTE;
+    const okDia = FILTRO_DIA === "TODOS" || p.dia_label === FILTRO_DIA;
+    return okDep && okDia;
+  });
 
-  itemsEl.innerHTML = state.slip
+  if (lista.length === 0) {
+    cont.innerHTML = `<div class="card">Sin partidos para el filtro seleccionado (${FILTRO_DEPORTE} · ${FILTRO_DIA}).</div>`;
+    return;
+  }
+
+  cont.innerHTML = lista
     .map((p) => {
-      combDec *= p.decimal_odds || 1.91;
-      combProb *= (p.model_prob || 50) / 100;
+      const sim = p.simulacion;
+      const an = sim.analisis;
+      const topProp = p.player_props && p.player_props[0] ? p.player_props[0] : null;
+
+      const propsHtml = (p.player_props || [])
+        .slice(0, 6)
+        .map(
+          (pr) => `
+          <div class="prop-item">
+            <div class="prop-top">
+              <div>
+                <strong>${pr.jugador}</strong> (${pr.equipo}) · <span>${pr.mercado}</span>
+              </div>
+              <div style="display:flex; gap:5px; align-items:center;">
+                <span class="badge-conf">${pr.confianza}</span>
+                <span class="badge-ev">${pr.pick} ${pr.linea} (${formatMomio(pr.momio)}) · EV ${pr.ev_pct > 0 ? "+" : ""}${pr.ev_pct}%</span>
+                <button class="btn" style="padding:3px 7px; font-size:0.72rem;"
+                  onclick="agregarAParlay('${pr.id}', '${pr.jugador} ${pr.pick} ${pr.linea} ${pr.mercado}', '${pr.partido}', ${pr.momio}, ${pr.prob_modelo})">+Parlay</button>
+              </div>
+            </div>
+            <div class="prop-metrics">
+              Proyección: <strong>${pr.proyeccion}</strong> · Prom L5: ${pr.promedio_l5} · Acierto L10: ${pr.hit_rate_l10}% · Def. Rival: #${pr.rank_defensa_rival}
+            </div>
+            <p class="prop-razon">💡 <strong>Por qué:</strong> ${pr.razonamiento}</p>
+          </div>
+        `
+        )
+        .join("");
+
       return `
-        <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--border);">
-          <div>
-            <strong style="font-size:0.86rem;">${p.type === "prop" ? `${p.player_name} · ${p.selection}` : p.entity}</strong>
-            <div class="pick-sub">${p.matchup} · Prob: ${p.model_prob}%</div>
+        <article class="card">
+          <div class="match-head">
+            <div><span class="tag-sport">${p.deporte}</span> · ${p.dia_label} ${p.hora_hermosillo} (HMO)</div>
+            <div>${p.fuente_momio}</div>
           </div>
-          <div style="display:flex;align-items:center;gap:8px;">
-            <strong>${fmtOdds(p.odds)}</strong>
-            <button class="icon-btn" onclick="toggleSlip('${p.id}')">✕</button>
+
+          <div class="teams-row">
+            <div class="team-box">
+              <div class="team-name">${p.visitante}</div>
+              <div class="team-rec">Visita · Récord ${p.record_visitante}</div>
+            </div>
+
+            <div class="score-pill">
+              <div class="proj">${Math.round(sim.marcador_visitante)} - ${Math.round(sim.marcador_local)}</div>
+              <div class="sub">Marcador Proyectado</div>
+            </div>
+
+            <div class="team-box right">
+              <div class="team-name">${p.local}</div>
+              <div class="team-rec">Local · Récord ${p.record_local}</div>
+            </div>
           </div>
-        </div>`;
+
+          <div class="prob-bar-wrap">
+            <div class="prob-labels">
+              <span>${p.visitante_abbr}: ${sim.prob_visitante}%</span>
+              <span>${p.local_abbr}: ${sim.prob_local}%</span>
+            </div>
+            <div class="prob-bar">
+              <div class="prob-fill-vis" style="width:${sim.prob_visitante}%"></div>
+              <div class="prob-fill-loc" style="width:${sim.prob_local}%"></div>
+            </div>
+          </div>
+
+          <div class="odds-grid">
+            <div class="odd-cell">
+              <span>Moneyline</span>
+              <strong>${p.visitante_abbr} ${formatMomio(p.ml_visitante)} / ${p.local_abbr} ${formatMomio(p.ml_local)}</strong>
+            </div>
+            <div class="odd-cell">
+              <span>Hándicap</span>
+              <strong>${p.local_abbr} ${p.spread_local > 0 ? "+" : ""}${p.spread_local} (${formatMomio(p.spread_odds_local)})</strong>
+            </div>
+            <div class="odd-cell">
+              <span>Total Proy: ${sim.total_proyectado}</span>
+              <strong>O/U ${p.linea_total} (${sim.prob_over}% Over)</strong>
+            </div>
+          </div>
+
+          <!-- Análisis detallado del porqué de la predicción -->
+          <details class="proplab-analisis" open>
+            <summary>📊 ¿Por qué esta predicción? (Análisis del Modelo)</summary>
+            <div class="analisis-body">
+              <p><strong>🎯 Ganador y Línea:</strong> ${an.por_que_ganador}</p>
+              <p><strong>🔢 Marcador y Total:</strong> ${an.por_que_marcador}</p>
+              <p><strong>🏥 Bajas y Rotación:</strong> ${an.impacto_bajas}</p>
+            </div>
+          </details>
+
+          <!-- Player Props del partido con explicación individual -->
+          <details class="proplab-analisis" style="margin-top:8px;">
+            <summary>🔥 Player Props y Razonamiento (${(p.player_props || []).length} jugadores)</summary>
+            <div>
+              ${propsHtml || "<p style='font-size:0.8rem;'>Sin props disponibles para este encuentro.</p>"}
+            </div>
+          </details>
+        </article>
+      `;
     })
     .join("");
+}
 
-  const combAm = combDec >= 2 ? `+${Math.round((combDec - 1) * 100)}` : `${Math.round(-100 / (combDec - 1))}`;
-  const evParlay = (combProb * combDec - 1) * 100;
-  const sampleStake = Math.round(state.bankroll * 0.02);
+function renderPicks() {
+  const cont = document.getElementById("vista-picks");
+  if (!DATA || !DATA.top_picks) return;
 
-  sumEl.innerHTML = `
-    <div style="margin-top:12px;display:flex;flex-direction:column;gap:6px;">
-      <div style="display:flex;justify-content:space-between;"><span>Momio Parlay (${state.slip.length} legs):</span><strong>${combAm} (${combDec.toFixed(2)}x)</strong></div>
-      <div style="display:flex;justify-content:space-between;"><span>Probabilidad Real Combinada:</span><strong>${(combProb * 100).toFixed(1)}%</strong></div>
-      <div style="display:flex;justify-content:space-between;"><span>EV del Parlay:</span><strong class="${evParlay > 0 ? "pos" : ""}">${evParlay > 0 ? `+${evParlay.toFixed(1)}%` : `${evParlay.toFixed(1)}%`}</strong></div>
-      <div style="display:flex;justify-content:space-between;"><span>Pago con 2% Bankroll (${fmtMXN(sampleStake)}):</span><strong class="pos">${fmtMXN(sampleStake * combDec)}</strong></div>
-      <button class="btn" style="margin-top:6px;" onclick="state.slip=[];saveSlip();renderSlipDrawer();render();">Vaciar Boleto</button>
+  const lista = DATA.top_picks.filter((pk) => FILTRO_DEPORTE === "TODOS" || pk.deporte === FILTRO_DEPORTE);
+
+  if (lista.length === 0) {
+    cont.innerHTML = `<div class="card">No hay picks +EV para ${FILTRO_DEPORTE}.</div>`;
+    return;
+  }
+
+  cont.innerHTML = lista
+    .map(
+      (pk) => `
+      <div class="card">
+        <div class="match-head">
+          <div><span class="tag-sport">${pk.deporte}</span> · ${pk.partido} · ${pk.hora_hermosillo}</div>
+          <div><span class="badge-conf">${pk.confianza}</span></div>
+        </div>
+        <div class="prop-top">
+          <div>
+            <div style="font-size:0.75rem; color:var(--text-muted);">${pk.tipo}</div>
+            <strong style="font-size:1rem;">${pk.seleccion} (${formatMomio(pk.momio)})</strong>
+          </div>
+          <div style="display:flex; gap:6px; align-items:center;">
+            <span class="badge-ev">EV ${pk.ev_pct > 0 ? "+" : ""}${pk.ev_pct}% · Kelly ${pk.kelly_pct}%</span>
+            <button class="btn" onclick="agregarAParlay('${pk.id}', '${pk.seleccion}', '${pk.partido}', ${pk.momio}, ${pk.prob_modelo})">+Parlay</button>
+          </div>
+        </div>
+        <div class="prop-metrics">
+          Prob. Modelo: <strong>${pk.prob_modelo}%</strong> vs Implícita Casa: ${pk.prob_implicita}% · Fuente: ${pk.fuente_momio}
+        </div>
+        <p class="prop-razon">💡 <strong>Análisis del Pick:</strong> ${pk.razonamiento}</p>
+      </div>
+    `
+    )
+    .join("");
+}
+
+function renderProps() {
+  const cont = document.getElementById("vista-props");
+  if (!DATA || !DATA.top_props) return;
+
+  const lista = DATA.top_props.filter((pr) => FILTRO_DEPORTE === "TODOS" || pr.deporte === FILTRO_DEPORTE);
+
+  if (lista.length === 0) {
+    cont.innerHTML = `<div class="card">No hay player props disponibles para ${FILTRO_DEPORTE}.</div>`;
+    return;
+  }
+
+  cont.innerHTML = lista
+    .map(
+      (pr) => `
+      <div class="card">
+        <div class="match-head">
+          <div><span class="tag-sport">${pr.deporte}</span> · ${pr.partido}</div>
+          <div><span class="badge-conf">${pr.confianza}</span></div>
+        </div>
+        <div class="prop-top">
+          <div>
+            <strong>${pr.jugador}</strong> (${pr.equipo}) · <span>${pr.mercado}</span>
+          </div>
+          <div style="display:flex; gap:6px; align-items:center;">
+            <span class="badge-ev">${pr.pick} ${pr.linea} (${formatMomio(pr.momio)}) · EV ${pr.ev_pct > 0 ? "+" : ""}${pr.ev_pct}%</span>
+            <button class="btn" onclick="agregarAParlay('${pr.id}', '${pr.jugador} ${pr.pick} ${pr.linea} ${pr.mercado}', '${pr.partido}', ${pr.momio}, ${pr.prob_modelo})">+Parlay</button>
+          </div>
+        </div>
+        <div class="prop-metrics">
+          Proyección: <strong>${pr.proyeccion}</strong> · Prom L5: ${pr.promedio_l5} · Acierto L10: ${pr.hit_rate_l10}% · Def. Rival: #${pr.rank_defensa_rival} · Kelly: ${pr.kelly_pct}%
+        </div>
+        <p class="prop-razon">💡 <strong>Por qué esta predicción:</strong> ${pr.razonamiento}</p>
+      </div>
+    `
+    )
+    .join("");
+}
+
+function calcularKellyMXN() {
+  const bank = parseFloat(document.getElementById("calc-bankroll").value) || 0;
+  const prob = (parseFloat(document.getElementById("calc-prob").value) || 50) / 100;
+  const momio = parseInt(document.getElementById("calc-momio").value, 10) || -110;
+
+  const dec = momioADecimal(momio);
+  const b = dec - 1;
+  const q = 1 - prob;
+  const evPct = (prob * dec - 1) * 100;
+  const kellyFull = b > 0 ? (b * prob - q) / b : 0;
+  const kellyQuarter = Math.max(0, Math.min(0.05, kellyFull * 0.25));
+  const stakeMXN = bank * kellyQuarter;
+  const gananciaNeta = stakeMXN * b;
+
+  document.getElementById("calc-resultado").innerHTML = `
+    <p style="margin:0 0 6px;"><strong>Expected Value (EV):</strong> <span style="color:${evPct >= 0 ? "var(--green)" : "var(--red)"}; font-weight:700;">${evPct >= 0 ? "+" : ""}${evPct.toFixed(1)}%</span></p>
+    <p style="margin:0 0 6px;"><strong>Stake Sugerido (0.25x Kelly):</strong> $${stakeMXN.toFixed(2)} MXN (${(kellyQuarter * 100).toFixed(2)}% del bankroll)</p>
+    <p style="margin:0;"><strong>Ganancia Neta Potencial:</strong> +$${gananciaNeta.toFixed(2)} MXN (Cobro total: $${(stakeMXN + gananciaNeta).toFixed(2)} MXN)</p>
+  `;
+}
+
+function renderParlay() {
+  const cont = document.getElementById("parlay-lista");
+  const stake = parseFloat(document.getElementById("parlay-stake").value) || 0;
+
+  if (PARLAY.length === 0) {
+    cont.innerHTML = `<p style="font-size:0.82rem; color:var(--text-muted);">Agrega picks o player props con el botón <strong>+Parlay</strong>.</p>`;
+    return;
+  }
+
+  let cuotaTotal = 1.0;
+  let probCombinada = 1.0;
+
+  const itemsHtml = PARLAY.map((item) => {
+    cuotaTotal *= momioADecimal(item.momio);
+    probCombinada *= item.prob / 100;
+    return `
+      <div style="display:flex; justify-content:space-between; align-items:center; padding:6px 0; border-bottom:1px solid var(--border); font-size:0.82rem;">
+        <div>
+          <strong>${item.seleccion}</strong> (${formatMomio(item.momio)})
+          <div style="font-size:0.72rem; color:var(--text-muted);">${item.partido}</div>
+        </div>
+        <button class="btn" style="padding:3px 8px;" onclick="quitarDeParlay('${item.id}')">✕</button>
+      </div>
+    `;
+  }).join("");
+
+  const momioParlay = decimalAMomio(cuotaTotal);
+  const cobro = stake * cuotaTotal;
+  const probPct = (probCombinada * 100).toFixed(1);
+
+  cont.innerHTML = `
+    ${itemsHtml}
+    <div class="proplab-analisis" style="margin-top:10px;">
+      <p style="margin:0 0 4px;"><strong>Momio Combinado:</strong> ${formatMomio(momioParlay)} (${cuotaTotal.toFixed(2)}x)</p>
+      <p style="margin:0 0 4px;"><strong>Probabilidad Conjunta Modelo:</strong> ${probPct}%</p>
+      <p style="margin:0;"><strong>Cobro Estimado:</strong> <span style="color:var(--green); font-weight:800;">$${cobro.toFixed(2)} MXN</span></p>
     </div>
   `;
 }
 
-function render() {
-  const main = document.getElementById("mainContent");
-  if (!state.data) {
-    main.innerHTML = `<div class="empty-box"><h3>Cargando proyecciones...</h3><p>Sincronizando datos de ESPN y líneas en horario de Hermosillo (MST).</p></div>`;
-    return;
-  }
-
-  if (state.tab === "tools") {
-    main.innerHTML = renderTools();
-    return;
-  }
-
-  if (state.tab === "games") {
-    const games = (state.data.games || []).filter(matchesCommonFilters);
-    main.innerHTML = games.length
-      ? games.map(renderGameCard).join("")
-      : `<div class="empty-box"><h3>No hay partidos en este rango</h3><p>Cambia a «3 Días» o selecciona «Todas» en las ligas.</p></div>`;
-    return;
-  }
-
-  if (state.tab === "players") {
-    const cards = (state.data.players || []).map(renderPlayerCard).filter(Boolean);
-    main.innerHTML = cards.length
-      ? cards.join("")
-      : `<div class="empty-box"><h3>Sin jugadores para este filtro</h3><p>Prueba seleccionando «Todas» o «3 Días».</p></div>`;
-    return;
-  }
-
-  if (state.tab === "streaks") {
-    const streaks = filterPicks(state.data.streaks || []);
-    main.innerHTML = streaks.length
-      ? streaks.map(renderPickCard).join("")
-      : `<div class="empty-box"><h3>Sin rachas 4+ en este filtro</h3><p>Cambia a «3 Días» o «Todas» las ligas para ver jugadores encendidos.</p></div>`;
-    return;
-  }
-
-  // Tab principal: Picks +EV
-  const filtered = filterPicks(state.data.picks || []);
-  if (!filtered.length) {
-    main.innerHTML = `
-      <div class="empty-box">
-        <h3>No hay picks con estos filtros</h3>
-        <p>${
-          state.chip === "REAL"
-            ? "Aún no hay momios reales abiertos para esta selección (o falta configurar ODDS_API_KEY en Secrets). Toca «Todos los Picks» para ver las proyecciones del modelo."
-            : "Prueba cambiando el filtro de días a «3 Días» o revisa otra liga (NBA, NHL, NFL)."
-        }</p>
-      </div>`;
-    return;
-  }
-
-  main.innerHTML = filtered.map(renderPickCard).join("");
+function renderTodo() {
+  if (!DATA) return;
+  renderPartidos();
+  renderPicks();
+  renderProps();
+  calcularKellyMXN();
+  renderParlay();
 }
 
-async function init() {
-  saveSlip();
-  const bankrollInput = document.getElementById("bankrollInput");
-  bankrollInput.value = state.bankroll;
-  bankrollInput.addEventListener("change", () => {
-    state.bankroll = Math.max(100, Number(bankrollInput.value) || 5000);
-    localStorage.setItem("proplab_bankroll", String(state.bankroll));
-    render();
-  });
-
-  document.getElementById("themeToggle").addEventListener("click", () => {
-    const html = document.documentElement;
-    const next = html.getAttribute("data-theme") === "dark" ? "light" : "dark";
-    html.setAttribute("data-theme", next);
-  });
-
-  document.querySelectorAll("#leagueFilters .pill").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      document.querySelectorAll("#leagueFilters .pill").forEach((b) => b.classList.remove("active"));
-      btn.classList.add("active");
-      state.league = btn.dataset.league;
-      render();
-    });
-  });
-
-  document.querySelectorAll("#dayFilters .pill").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      document.querySelectorAll("#dayFilters .pill").forEach((b) => b.classList.remove("active"));
-      btn.classList.add("active");
-      state.day = btn.dataset.day;
-      render();
-    });
-  });
-
-  document.querySelectorAll("#smartFilters .chip").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      document.querySelectorAll("#smartFilters .chip").forEach((b) => b.classList.remove("active"));
-      btn.classList.add("active");
-      state.chip = btn.dataset.filter;
-      render();
-    });
-  });
-
-  document.getElementById("searchInput").addEventListener("input", (e) => {
-    state.search = e.target.value.trim();
-    render();
-  });
-
-  document.querySelectorAll("#bottomNav .nav-item").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      document.querySelectorAll("#bottomNav .nav-item").forEach((b) => b.classList.remove("active"));
-      btn.classList.add("active");
-      state.tab = btn.dataset.tab;
-      render();
-    });
-  });
-
-  document.getElementById("slipFab").addEventListener("click", () => {
-    renderSlipDrawer();
-    document.getElementById("slipDrawer").classList.remove("hidden");
-  });
-
-  document.getElementById("closeSlipBtn").addEventListener("click", () => {
-    document.getElementById("slipDrawer").classList.add("hidden");
-  });
-
-  document.getElementById("closeModalBtn").addEventListener("click", () => {
-    document.getElementById("detailModal").classList.add("hidden");
-  });
-
+async function iniciar() {
   try {
-    const resp = await fetch(`./data.json?t=${Date.now()}`);
-    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-    state.data = await resp.json();
+    const resp = await fetch(`data.json?t=${Date.now()}`);
+    DATA = await resp.json();
 
-    const meta = state.data.meta || {};
-    document.getElementById("lastUpdated").textContent = `Actualizado: ${meta.updated_label || "Hoy"}`;
-    document.getElementById("oddsStatusBadge").textContent = meta.api_configured
-      ? `API Conectada · ${meta.real_picks_count || 0} momios reales`
-      : "Modo ESPN + Modelo PropLab (agrega ODDS_API_KEY en Secrets)";
+    document.getElementById("meta-updated").textContent = `Actualizado: ${DATA.actualizado_hermosillo}`;
+    document.getElementById("meta-source").textContent = DATA.odds_api_activa
+      ? "Momios: Bookmakers en Vivo (sin ESPN BET)"
+      : "Momios: Modelo Cuantitativo + ESPN";
 
-    const counts = meta.counts || {};
-    document.getElementById("count-NBA").textContent = counts.NBA ?? 0;
-    document.getElementById("count-NHL").textContent = counts.NHL ?? 0;
-    document.getElementById("count-NFL").textContent = counts.NFL ?? 0;
+    document.getElementById("stat-partidos").textContent = DATA.resumen.total_partidos;
+    document.getElementById("stat-picks").textContent = DATA.resumen.total_picks;
+    document.getElementById("stat-props").textContent = DATA.resumen.total_props;
+
+    renderTodo();
   } catch (err) {
-    document.getElementById("lastUpdated").textContent = "Sin data.json aún";
-    document.getElementById("mainContent").innerHTML = `
-      <div class="empty-box">
-        <h3>Esperando primera ejecución de GitHub Actions</h3>
-        <p>Entra a la pestaña Actions de tu repositorio PropLabb y verifica que el flujo haya terminado en verde.</p>
-      </div>`;
-    return;
+    document.getElementById("meta-updated").textContent = "Error cargando data.json (ejecuta el workflow en GitHub Actions).";
   }
-
-  render();
 }
 
-if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("./sw.js").catch(() => {});
-}
-
-init();
+iniciar();
