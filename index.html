@@ -2,10 +2,9 @@
 <html lang="es" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>PropLab · Análisis Cuantitativo NBA, NHL & NFL</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>PropLab PRO · Simulación Monte Carlo & Player Props</title>
   <script>
-    // Limpia cualquier Service Worker viejo en Safari para mostrar la versión nueva al instante
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.getRegistrations().then((regs) => {
         regs.forEach((r) => r.unregister());
@@ -14,419 +13,658 @@
   </script>
   <style>
     :root {
-      --bg: #0b1120;
-      --bg-card: #111827;
-      --bg-sub: #1e293b;
-      --border: rgba(148, 163, 184, 0.18);
-      --text: #f1f5f9;
+      --bg: #0a101d;
+      --bg-header: #0f172a;
+      --bg-card: #131c2e;
+      --bg-pill: #1a2438;
+      --border: rgba(148, 163, 184, 0.16);
+      --text: #f8fafc;
       --text-muted: #94a3b8;
-      --accent: #38bdf8;
-      --accent-soft: rgba(56, 189, 248, 0.14);
-      --green: #10b981;
-      --green-soft: rgba(16, 185, 129, 0.15);
+      --emerald: #10b981;
+      --emerald-bg: rgba(16, 185, 129, 0.14);
+      --emerald-border: rgba(16, 185, 129, 0.45);
+      --blue: #38bdf8;
       --amber: #f59e0b;
       --red: #ef4444;
     }
 
     [data-theme="light"] {
       --bg: #f1f5f9;
+      --bg-header: #ffffff;
       --bg-card: #ffffff;
-      --bg-sub: #e2e8f0;
+      --bg-pill: #e2e8f0;
       --border: rgba(15, 23, 42, 0.12);
       --text: #0f172a;
       --text-muted: #475569;
-      --accent: #0284c7;
-      --accent-soft: rgba(2, 132, 199, 0.12);
-      --green: #059669;
-      --green-soft: rgba(5, 150, 105, 0.12);
+      --emerald: #059669;
+      --emerald-bg: rgba(5, 150, 105, 0.12);
+      --emerald-border: rgba(5, 150, 105, 0.45);
+      --blue: #0284c7;
       --amber: #d97706;
       --red: #dc2626;
     }
 
-    * { box-sizing: border-box; }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
     body {
       margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
       background: var(--bg);
       color: var(--text);
-      line-height: 1.45;
-      padding-bottom: 80px;
+      line-height: 1.42;
+      padding-bottom: 135px;
     }
 
-    header {
+    /* TOP HEADER */
+    .app-header {
       position: sticky;
       top: 0;
-      z-index: 40;
-      background: var(--bg-card);
+      z-index: 50;
+      background: var(--bg-header);
       border-bottom: 1px solid var(--border);
-      padding: 12px 16px;
+      padding: 10px 14px 8px;
     }
 
-    .topbar {
-      max-width: 1100px;
+    .header-top {
+      max-width: 980px;
       margin: 0 auto;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
+      gap: 8px;
     }
 
-    .brand {
+    .brand-wrap {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 7px;
       font-weight: 800;
-      font-size: 1.15rem;
+      font-size: 1.18rem;
+      letter-spacing: -0.02em;
     }
 
-    .brand span.badge {
-      font-size: 0.7rem;
-      background: var(--accent-soft);
-      color: var(--accent);
-      padding: 2px 8px;
+    .dot-live {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--emerald);
+      box-shadow: 0 0 8px var(--emerald);
+      display: inline-block;
+    }
+
+    .pro-badge {
+      font-size: 0.68rem;
+      font-weight: 800;
+      color: var(--emerald);
+      background: var(--emerald-bg);
+      border: 1px solid var(--emerald-border);
+      padding: 2px 7px;
+      border-radius: 6px;
+      letter-spacing: 0.04em;
+    }
+
+    .bankroll-pill {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      background: var(--bg-pill);
+      border: 1px solid var(--border);
       border-radius: 999px;
+      padding: 4px 11px;
+      font-size: 0.82rem;
       font-weight: 700;
     }
 
-    .meta-bar {
-      max-width: 1100px;
-      margin: 6px auto 0;
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      gap: 8px;
-      font-size: 0.76rem;
-      color: var(--text-muted);
-    }
-
-    .container {
-      max-width: 1100px;
-      margin: 0 auto;
-      padding: 14px;
-    }
-
-    .btn {
-      border: 1px solid var(--border);
-      background: var(--bg-sub);
+    .bankroll-pill input {
+      width: 58px;
+      background: transparent;
+      border: none;
       color: var(--text);
-      padding: 7px 12px;
-      border-radius: 9px;
-      font-size: 0.82rem;
-      font-weight: 600;
+      font-weight: 800;
+      font-size: 0.85rem;
+      text-align: right;
+      outline: none;
+      padding: 0;
+      margin: 0;
+    }
+
+    .theme-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg-pill);
+      color: var(--text);
+      font-size: 1rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
       cursor: pointer;
     }
 
-    .btn.active {
-      background: var(--accent);
-      color: #0b1120;
-      border-color: var(--accent);
-    }
-
-    .nav-tabs, .filter-row {
-      display: flex;
-      gap: 8px;
-      overflow-x: auto;
-      padding-bottom: 6px;
-      margin-bottom: 12px;
-    }
-
-    .summary-grid {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 8px;
-      margin-bottom: 14px;
-    }
-
-    .stat-box {
-      background: var(--bg-card);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 10px;
-      text-align: center;
-    }
-
-    .stat-box .num {
-      font-size: 1.2rem;
-      font-weight: 800;
-      color: var(--accent);
-    }
-
-    .stat-box .lbl {
-      font-size: 0.72rem;
-      color: var(--text-muted);
-    }
-
-    .card {
-      background: var(--bg-card);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 14px;
-      margin-bottom: 14px;
-    }
-
-    .match-head {
+    .status-strip {
+      max-width: 980px;
+      margin: 7px auto 0;
+      padding-top: 6px;
+      border-top: 1px solid var(--border);
       display: flex;
       justify-content: space-between;
       align-items: center;
-      font-size: 0.76rem;
+      font-size: 0.74rem;
       color: var(--text-muted);
-      margin-bottom: 10px;
     }
 
-    .tag-sport {
+    .status-left {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* CONTROLS & FILTERS */
+    .main-wrap {
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 10px 14px;
+    }
+
+    .pill-row {
+      display: flex;
+      gap: 7px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      margin-bottom: 9px;
+    }
+    .pill-row::-webkit-scrollbar { display: none; }
+
+    .pill {
+      white-space: nowrap;
+      border: 1px solid var(--border);
+      background: var(--bg-pill);
+      color: var(--text-muted);
+      border-radius: 999px;
+      padding: 6px 13px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: 0.15s ease;
+    }
+
+    .pill .cnt {
+      background: rgba(148, 163, 184, 0.16);
+      padding: 1px 6px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+    }
+
+    .pill.active {
+      background: var(--emerald-bg);
+      color: var(--emerald);
+      border-color: var(--emerald-border);
+    }
+
+    .pill.active .cnt {
+      background: var(--emerald);
+      color: #062016;
+    }
+
+    .search-box {
+      position: relative;
+      margin-bottom: 12px;
+    }
+
+    .search-box input {
+      width: 100%;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 14px;
+      color: var(--text);
+      font-size: 0.85rem;
+      outline: none;
+    }
+
+    .search-box input:focus {
+      border-color: var(--emerald-border);
+    }
+
+    /* CARDS */
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+
+    .card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.74rem;
+      color: var(--text-muted);
+      margin-bottom: 8px;
+    }
+
+    .sport-chip {
+      background: var(--bg-pill);
+      color: var(--text);
       font-weight: 800;
-      color: var(--accent);
-      background: var(--accent-soft);
       padding: 2px 8px;
       border-radius: 6px;
     }
 
-    .teams-row {
+    .ev-chip {
+      background: var(--emerald-bg);
+      color: var(--emerald);
+      border: 1px solid var(--emerald-border);
+      font-weight: 800;
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-size: 0.74rem;
+    }
+
+    .conf-chip {
+      background: rgba(56, 189, 248, 0.14);
+      color: var(--blue);
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 6px;
+      font-size: 0.72rem;
+    }
+
+    .pick-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+    }
+
+    .pick-title {
+      font-size: 1rem;
+      font-weight: 800;
+      margin: 2px 0;
+    }
+
+    .pick-sub {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
+    .metrics-strip {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      margin-top: 10px;
+      background: var(--bg-pill);
+      border-radius: 10px;
+      padding: 8px;
+      text-align: center;
+    }
+
+    .m-cell span {
+      display: block;
+      font-size: 0.68rem;
+      color: var(--text-muted);
+    }
+
+    .m-cell strong {
+      font-size: 0.84rem;
+      color: var(--text);
+    }
+
+    .btn-add-boleto {
+      border: 1px solid var(--emerald-border);
+      background: var(--emerald-bg);
+      color: var(--emerald);
+      font-weight: 800;
+      font-size: 0.78rem;
+      padding: 7px 11px;
+      border-radius: 10px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .btn-add-boleto.added {
+      background: var(--emerald);
+      color: #052016;
+    }
+
+    .razon-box {
+      margin-top: 10px;
+      background: rgba(148, 163, 184, 0.07);
+      border-left: 3px solid var(--emerald);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 0.8rem;
+      color: var(--text);
+    }
+
+    /* MATCHUP CARD */
+    .teams-grid {
       display: grid;
       grid-template-columns: 1fr auto 1fr;
       align-items: center;
-      gap: 10px;
-      margin-bottom: 12px;
+      gap: 8px;
+      margin: 10px 0;
     }
 
-    .team-box {
+    .team-col {
       display: flex;
-      flex-direction: column;
-      gap: 2px;
+      align-items: center;
+      gap: 8px;
     }
 
-    .team-box.right { text-align: right; align-items: flex-end; }
-    .team-name { font-weight: 700; font-size: 0.96rem; }
-    .team-rec { font-size: 0.74rem; color: var(--text-muted); }
+    .team-col.right {
+      justify-content: flex-end;
+      text-align: right;
+    }
 
-    .score-pill {
-      background: var(--bg-sub);
+    .team-logo {
+      width: 30px;
+      height: 30px;
+      object-fit: contain;
+    }
+
+    .score-box {
+      background: var(--bg-pill);
       border: 1px solid var(--border);
       border-radius: 10px;
       padding: 6px 12px;
       text-align: center;
     }
 
-    .score-pill .proj {
-      font-weight: 800;
+    .score-box .num {
       font-size: 1.05rem;
-      color: var(--green);
+      font-weight: 900;
+      color: var(--emerald);
     }
 
-    .score-pill .sub {
-      font-size: 0.68rem;
+    .score-box .lbl {
+      font-size: 0.66rem;
       color: var(--text-muted);
     }
 
-    .prob-bar-wrap { margin-bottom: 12px; }
-    .prob-labels {
-      display: flex;
-      justify-content: space-between;
-      font-size: 0.76rem;
-      font-weight: 700;
-      margin-bottom: 4px;
-    }
-
     .prob-bar {
-      height: 8px;
+      height: 7px;
       border-radius: 999px;
-      background: var(--bg-sub);
+      background: var(--bg-pill);
       overflow: hidden;
       display: flex;
+      margin: 5px 0 10px;
     }
 
-    .prob-fill-vis { background: var(--amber); }
-    .prob-fill-loc { background: var(--accent); }
-
-    .odds-grid {
+    .odds-3 {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
       gap: 6px;
       margin-bottom: 10px;
     }
 
-    .odd-cell {
-      background: var(--bg-sub);
-      border-radius: 8px;
+    .odd-box {
+      background: var(--bg-pill);
+      border-radius: 9px;
       padding: 7px;
       text-align: center;
-      font-size: 0.76rem;
+      font-size: 0.74rem;
     }
 
-    .odd-cell strong { display: block; font-size: 0.85rem; }
+    .odd-box strong {
+      display: block;
+      font-size: 0.84rem;
+      margin-top: 2px;
+    }
 
-    .proplab-analisis {
-      margin-top: 10px;
+    details.proplab-det {
+      background: var(--bg-pill);
       border: 1px solid var(--border);
       border-radius: 10px;
-      background: var(--bg-sub);
-      padding: 9px 12px;
+      padding: 8px 11px;
+      margin-top: 8px;
     }
 
-    .proplab-analisis summary {
+    details.proplab-det summary {
       cursor: pointer;
       font-weight: 700;
-      font-size: 0.85rem;
-      color: var(--accent);
+      font-size: 0.82rem;
+      color: var(--emerald);
     }
 
-    .analisis-body {
+    .det-content {
       margin-top: 8px;
+      font-size: 0.8rem;
       display: flex;
       flex-direction: column;
-      gap: 7px;
-      font-size: 0.82rem;
+      gap: 6px;
     }
 
-    .analisis-body p { margin: 0; }
+    .det-content p { margin: 0; }
 
-    .prop-item {
-      border-top: 1px solid var(--border);
-      padding-top: 9px;
-      margin-top: 9px;
-    }
-
-    .prop-top {
+    /* FLOATING BOLETO BUTTON */
+    .fab-boleto {
+      position: fixed;
+      right: 16px;
+      bottom: 76px;
+      z-index: 60;
+      background: var(--emerald);
+      color: #041d14;
+      border: none;
+      border-radius: 999px;
+      padding: 11px 18px;
+      font-weight: 900;
+      font-size: 0.9rem;
+      box-shadow: 0 8px 24px rgba(16, 185, 129, 0.38);
+      cursor: pointer;
       display: flex;
-      justify-content: space-between;
       align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
+      gap: 7px;
     }
 
-    .badge-ev {
-      font-size: 0.74rem;
-      font-weight: 700;
-      padding: 2px 8px;
-      border-radius: 6px;
-      background: var(--green-soft);
-      color: var(--green);
+    /* BOTTOM NAVIGATION */
+    .bottom-nav {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 55;
+      background: var(--bg-header);
+      border-top: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      padding: 7px 4px calc(7px + env(safe-area-inset-bottom));
     }
 
-    .badge-conf {
+    .nav-item {
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
       font-size: 0.7rem;
       font-weight: 700;
-      padding: 2px 6px;
-      border-radius: 5px;
-      background: var(--accent-soft);
-      color: var(--accent);
+      cursor: pointer;
     }
 
-    .prop-metrics {
-      font-size: 0.75rem;
-      color: var(--text-muted);
-      margin-top: 3px;
+    .nav-item .ico { font-size: 1.15rem; }
+    .nav-item.active { color: var(--emerald); }
+
+    /* MODAL BOLETO */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 80;
+      background: rgba(0, 0, 0, 0.65);
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
     }
 
-    .prop-razon {
-      margin: 5px 0 0;
-      font-size: 0.8rem;
-      color: var(--text);
-      background: rgba(148, 163, 184, 0.08);
-      padding: 6px 9px;
-      border-radius: 8px;
-    }
-
-    .tools-grid {
-      display: grid;
-      grid-template-columns: 1fr;
-      gap: 14px;
-    }
-
-    @media (min-width: 768px) {
-      .tools-grid { grid-template-columns: 1fr 1fr; }
-    }
-
-    input {
+    .modal-sheet {
       width: 100%;
-      padding: 8px 10px;
-      border-radius: 8px;
+      max-width: 600px;
+      max-height: 85vh;
+      overflow-y: auto;
+      background: var(--bg-card);
+      border-top-left-radius: 20px;
+      border-top-right-radius: 20px;
+      border-top: 1px solid var(--border);
+      padding: 16px;
+    }
+
+    .tool-input {
+      width: 100%;
+      background: var(--bg-pill);
       border: 1px solid var(--border);
-      background: var(--bg-sub);
+      border-radius: 10px;
+      padding: 9px 11px;
       color: var(--text);
-      margin-top: 4px;
-      margin-bottom: 10px;
+      font-size: 0.88rem;
+      margin: 4px 0 10px;
     }
 
     .hidden { display: none !important; }
   </style>
 </head>
 <body>
-  <header>
-    <div class="topbar">
-      <div class="brand">
-        📊 PropLab <span class="badge">10,000 SIMS</span>
+
+  <!-- TOP HEADER -->
+  <header class="app-header">
+    <div class="header-top">
+      <div class="brand-wrap">
+        <span class="dot-live"></span>
+        <span>PropLab</span>
+        <span class="pro-badge">PRO</span>
       </div>
-      <div style="display:flex; gap:6px;">
-        <button class="btn" onclick="iniciar()">🔄 Actualizar</button>
-        <button class="btn" id="btn-theme" onclick="toggleTheme()">🌓 Tema</button>
+
+      <div class="bankroll-pill">
+        <span>💰 $</span>
+        <input type="number" id="header-bankroll" value="5000" min="10" oninput="onBankrollChange()" />
+        <span>MXN</span>
       </div>
+
+      <button class="theme-btn" id="btn-theme" onclick="toggleTheme()" title="Cambiar tema">☀️</button>
     </div>
-    <div class="meta-bar">
-      <span id="meta-updated">Cargando datos...</span>
-      <span id="meta-source">Horario: Hermosillo (MST)</span>
+
+    <div class="status-strip">
+      <div class="status-left">
+        <span class="dot-live"></span>
+        <span id="status-text">Cargando sitio/data.json...</span>
+      </div>
+      <div>10,000 sims Monte Carlo · MST</div>
     </div>
   </header>
 
-  <main class="container">
-    <div class="summary-grid">
-      <div class="stat-box"><div class="num" id="stat-partidos">0</div><div class="lbl">Partidos (2 días)</div></div>
-      <div class="stat-box"><div class="num" id="stat-picks">0</div><div class="lbl">Picks +EV</div></div>
-      <div class="stat-box"><div class="num" id="stat-props">0</div><div class="lbl">Player Props</div></div>
-      <div class="stat-box"><div class="num" id="stat-parlay">0</div><div class="lbl">En Parlay</div></div>
+  <!-- MAIN CONTENT -->
+  <main class="main-wrap">
+    <!-- SPORT FILTERS -->
+    <div class="pill-row" id="row-deportes">
+      <button class="pill active" data-sport="TODAS" onclick="setSport('TODAS', this)">Todas</button>
+      <button class="pill" data-sport="NBA" onclick="setSport('NBA', this)">🏀 NBA <span class="cnt" id="cnt-nba">0</span></button>
+      <button class="pill" data-sport="NHL" onclick="setSport('NHL', this)">🏒 NHL <span class="cnt" id="cnt-nhl">0</span></button>
+      <button class="pill" data-sport="NFL" onclick="setSport('NFL', this)">🏈 NFL <span class="cnt" id="cnt-nfl">0</span></button>
     </div>
 
-    <div class="nav-tabs">
-      <button class="btn active" data-tab="partidos" onclick="cambiarTab('partidos', this)">🏟️ Partidos & Análisis</button>
-      <button class="btn" data-tab="picks" onclick="cambiarTab('picks', this)">🎯 Top Picks +EV</button>
-      <button class="btn" data-tab="props" onclick="cambiarTab('props', this)">🔥 Player Props</button>
-      <button class="btn" data-tab="herramientas" onclick="cambiarTab('herramientas', this)">🧮 Parlay & Bankroll MXN</button>
+    <!-- DAY FILTERS -->
+    <div class="pill-row" id="row-dias">
+      <button class="pill active" data-day="3DIAS" onclick="setDay('3DIAS', this)">3 Días</button>
+      <button class="pill" data-day="Hoy" onclick="setDay('Hoy', this)">Hoy</button>
+      <button class="pill" data-day="Mañana" onclick="setDay('Mañana', this)">Mañana</button>
+      <button class="pill" data-day="Pasado" onclick="setDay('Pasado', this)">Pasado</button>
     </div>
 
-    <div class="filter-row" id="filtros-bar">
-      <button class="btn active" onclick="filtrarDeporte('TODOS', this)">Todos</button>
-      <button class="btn" onclick="filtrarDeporte('NBA', this)">🏀 NBA</button>
-      <button class="btn" onclick="filtrarDeporte('NHL', this)">🏒 NHL</button>
-      <button class="btn" onclick="filtrarDeporte('NFL', this)">🏈 NFL</button>
-      <span style="border-left:1px solid var(--border); margin:0 2px;"></span>
-      <button class="btn active" onclick="filtrarDia('TODOS', this)">Hoy + Mañana</button>
-      <button class="btn" onclick="filtrarDia('Hoy', this)">Hoy</button>
-      <button class="btn" onclick="filtrarDia('Mañana', this)">Mañana</button>
+    <!-- MARKET & REAL ODDS FILTERS -->
+    <div class="pill-row" id="row-mercados">
+      <button class="pill active" id="pill-tipo" onclick="cyclePickFilter(this)">Todos los Picks</button>
+      <button class="pill active" id="pill-reales" onclick="toggleMomiosReales(this)">✅ Solo Momios Reales</button>
+      <button class="pill" onclick="switchTab('jugadores')">👤 Player Props</button>
     </div>
 
-    <section id="vista-partidos"></section>
-    <section id="vista-picks" class="hidden"></section>
-    <section id="vista-props" class="hidden"></section>
+    <!-- LIVE SEARCH -->
+    <div class="search-box">
+      <input type="text" id="search-input" placeholder="Buscar jugador, equipo o mercado (ej. LeBron, Puntos, Celtics)..." oninput="renderCurrentTab()" />
+    </div>
 
-    <section id="vista-herramientas" class="hidden">
-      <div class="tools-grid">
-        <div class="card">
-          <h3 style="margin-top:0;">💰 Calculadora Kelly & Bankroll (MXN)</h3>
-          <label>Bankroll Total ($ MXN)</label>
-          <input type="number" id="calc-bankroll" value="5000" oninput="calcularKellyMXN()" />
+    <!-- TAB VIEWS -->
+    <section id="tab-picks"></section>
+    <section id="tab-jugadores" class="hidden"></section>
+    <section id="tab-partidos" class="hidden"></section>
+    <section id="tab-rachas" class="hidden"></section>
+    <section id="tab-herramientas" class="hidden">
+      <div class="card">
+        <h3 style="margin-top:0;">🧮 Calculadora Kelly & Stake Óptimo (MXN)</h3>
+        <label>Bankroll Actual ($ MXN)</label>
+        <input type="number" class="tool-input" id="tool-bank" value="5000" oninput="calcHerramientas()" />
+        <label>Probabilidad Estimada PropLab (%)</label>
+        <input type="number" class="tool-input" id="tool-prob" value="58.5" step="0.5" oninput="calcHerramientas()" />
+        <label>Momio Americano (ej. -110 o +135)</label>
+        <input type="number" class="tool-input" id="tool-odds" value="-110" oninput="calcHerramientas()" />
+        <div class="razon-box" id="tool-kelly-out"></div>
+      </div>
 
-          <label>Probabilidad Estimada PropLab (%)</label>
-          <input type="number" id="calc-prob" value="58" step="0.5" oninput="calcularKellyMXN()" />
-
-          <label>Momio Americano (ej. -110 o +135)</label>
-          <input type="number" id="calc-momio" value="-110" oninput="calcularKellyMXN()" />
-
-          <div class="proplab-analisis" id="calc-resultado"></div>
-        </div>
-
-        <div class="card">
-          <div style="display:flex; justify-content:space-between; align-items:center;">
-            <h3 style="margin-top:0;">🎟️ Constructor de Parlay</h3>
-            <button class="btn" onclick="limpiarParlay()">Limpiar</button>
-          </div>
-          <label>Monto a apostar ($ MXN)</label>
-          <input type="number" id="parlay-stake" value="200" oninput="renderParlay()" />
-          <div id="parlay-lista"></div>
-        </div>
+      <div class="card">
+        <h3 style="margin-top:0;">⚖️ Calculadora de Cobertura / Arbitraje (MXN)</h3>
+        <label>Apuesta Original ($ MXN)</label>
+        <input type="number" class="tool-input" id="arb-stake1" value="500" oninput="calcHerramientas()" />
+        <label>Momio Original (ej. +180)</label>
+        <input type="number" class="tool-input" id="arb-odds1" value="180" oninput="calcHerramientas()" />
+        <label>Momio Contrario en Vivo / Otra Casa (ej. -130)</label>
+        <input type="number" class="tool-input" id="arb-odds2" value="-130" oninput="calcHerramientas()" />
+        <div class="razon-box" id="tool-arb-out"></div>
       </div>
     </section>
   </main>
 
-  <script src="app.js?v=2"></script>
+  <!-- FLOATING BOLETO BUTTON -->
+  <button class="fab-boleto" onclick="toggleBoletoModal(true)">
+    🎟️ Boleto (<span id="boleto-count">0</span>)
+  </button>
+
+  <!-- BOLETO / PARLAY DRAWER -->
+  <div class="modal-backdrop hidden" id="boleto-modal" onclick="if(event.target===this) toggleBoletoModal(false)">
+    <div class="modal-sheet">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <h3 style="margin:0;">🎟️ Mi Boleto PropLab PRO</h3>
+        <div style="display:flex; gap:6px;">
+          <button class="pill" onclick="clearBoleto()">Vaciar</button>
+          <button class="pill" onclick="toggleBoletoModal(false)">✕</button>
+        </div>
+      </div>
+      <label style="font-size:0.8rem; color:var(--text-muted);">Monto a apostar ($ MXN)</label>
+      <input type="number" class="tool-input" id="boleto-stake" value="250" oninput="renderBoleto()" />
+      <div id="boleto-items"></div>
+      <div id="boleto-summary" style="margin-top:10px;"></div>
+    </div>
+  </div>
+
+  <!-- BOTTOM NAV -->
+  <nav class="bottom-nav">
+    <button class="nav-item active" data-nav="picks" onclick="switchTab('picks')">
+      <span class="ico">⭐</span>
+      <span>Picks +EV</span>
+    </button>
+    <button class="nav-item" data-nav="jugadores" onclick="switchTab('jugadores')">
+      <span class="ico">👤</span>
+      <span>Jugadores</span>
+    </button>
+    <button class="nav-item" data-nav="partidos" onclick="switchTab('partidos')">
+      <span class="ico">🏟️</span>
+      <span>Partidos</span>
+    </button>
+    <button class="nav-item" data-nav="rachas" onclick="switchTab('rachas')">
+      <span class="ico">🔥</span>
+      <span>Rachas</span>
+    </button>
+    <button class="nav-item" data-nav="herramientas" onclick="switchTab('herramientas')">
+      <span class="ico">🧮</span>
+      <span>Herramientas</span>
+    </button>
+  </nav>
+
+  <script src="app.js?v=4"></script>
 </body>
 </html>
