@@ -1,459 +1,511 @@
-"""Motor cuantitativo de predicciones y analisis narrativo:
-- Descarga reportes de lesionados y suspendidos (NBA, NHL, NFL)
-- Ejecuta simulacion Monte Carlo (10,000 iteraciones) con ajuste por ritmo, localia, descanso/B2B y bajas confirmadas
-- Compara contra momios reales (Moneyline, Spread, Total y Player Props)
-- Genera sitio/picks.json con explicaciones claras de POR QUE pasara cada resultado."""
-import json
 import math
-import os
 import random
-import unicodedata
-import urllib.request
-import datetime as dt
 
-ZONA = dt.timezone(dt.timedelta(hours=-7))
-AHORA = dt.datetime.now(ZONA)
-HOY = AHORA.date()
+from momios import (
+    american_to_decimal,
+    american_to_implied,
+    norm_text,
+    prob_to_american,
+    remove_vig,
+)
 
-INJ_API = "https://site.api.espn.com/apis/site/v2/sports/{}/injuries"
-RUTAS = {"NBA": "basketball/nba", "NHL": "hockey/nhl", "NFL": "football/nfl"}
+N_SIMS = 10000
 
-NORM_TEAM = {
-    "GS": "GSW", "SA": "SAS", "NO": "NOP", "NY": "NYK", "UTAH": "UTA", "WSH": "WAS", "PHO": "PHX",
-    "TB": "TBL", "NJ": "NJD", "LA": "LAK", "SJ": "SJS", "MON": "MTL",
-    "JAC": "JAX"
+LEAGUE_BASELINES = {
+    "NBA": {"mean_pts": 114.5, "std_pts": 11.8, "pace": 99.2},
+    "NHL": {"mean_goals": 3.12, "shared_lambda": 0.42},
+    "NFL": {"mean_pts": 22.8, "std_pts": 9.6, "pace": 63.5},
 }
 
 
-def norm_eq(ab, liga):
-    ab = str(ab or "").strip().upper()
-    if liga == "NHL" and ab == "WAS":
-        return "WSH"
-    if liga == "NFL" and ab == "LA":
-        return "LAR"
-    return NORM_TEAM.get(ab, ab)
-
-
-def limpio(texto):
-    t = unicodedata.normalize("NFKD", str(texto or "")).encode("ascii", "ignore").decode().lower()
-    partes = "".join(c for c in t if c.isalnum() or c == " ").split()
-    return " ".join(p for p in partes if p not in ("jr", "sr", "ii", "iii", "iv"))
-
-
-def media(vals):
-    return sum(vals) / len(vals) if vals else 0.0
-
-
-def impl_prob(amer):
-    if amer is None or amer == 0:
-        return None
-    return 100.0 / (amer + 100.0) if amer > 0 else (-amer) / (-amer + 100.0)
-
-
-def kelly_pct(prob, amer, fraccion=0.25):
-    if amer is None or amer == 0 or prob <= 0 or prob >= 1:
-        return 0.0
-    dec = 1.0 + (amer / 100.0 if amer > 0 else 100.0 / -amer)
-    b = dec - 1.0
-    q = 1.0 - prob
-    f = (b * prob - q) / b
-    return round(max(0.0, min(0.08, f * fraccion)) * 100.0, 2)
-
-
-def descargar_lesiones(liga):
-    """Obtiene lesionados y suspendidos por equipo y por nombre de jugador."""
-    url = INJ_API.format(RUTAS[liga])
+def _parse_win_pct(record_str):
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": "PropLab/3.0"})
-        with urllib.request.urlopen(req, timeout=30) as r:
-            data = json.load(r)
-    except Exception as ex:
-        print(f"Aviso lesiones {liga}: {ex}")
-        return {}, {}
-
-    por_equipo = {}
-    por_jugador = {}
-    for grupo in data.get("injuries", []):
-        eq_nom = grupo.get("displayName", "")
-        eq_ab = norm_eq(grupo.get("abbreviation", ""), liga)
-        lista = []
-        for item in grupo.get("injuries", []):
-            ath = item.get("athlete", {})
-            nombre = ath.get("displayName", "")
-            pos = (ath.get("position") or {}).get("abbreviation", "")
-            status = item.get("status", "")
-            det = (item.get("details") or {})
-            tipo = det.get("type", "") or item.get("shortComment", "")
-            st_low = status.lower()
-            severidad = (
-                "out" if any(w in st_low for w in ("out", "injured reserve", "ir", "suspend"))
-                else "doubtful" if "doubtful" in st_low
-                else "questionable" if any(w in st_low for w in ("questionable", "day-to-day", "probable"))
-                else "info"
-            )
-            reg = {
-                "name": nombre,
-                "pos": pos,
-                "status": status,
-                "severity": severidad,
-                "detail": tipo[:90],
-            }
-            lista.append(reg)
-            por_jugador[limpio(nombre)] = reg
-        if eq_ab:
-            por_equipo[eq_ab] = lista
-        if eq_nom:
-            por_equipo[eq_nom] = lista
-    return por_equipo, por_jugador
+        parts = [int(x) for x in str(record_str).split("-")[:2]]
+        total = sum(parts)
+        if total <= 0:
+            return 0.50
+        return max(0.20, min(0.82, parts[0] / total))
+    except Exception:
+        return 0.50
 
 
-def simular_partido(liga, h_log, a_log, h_bajas_out, a_bajas_out, spread_line=None, total_line=None, n_sim=10000):
-    """Simulacion Monte Carlo de 10,000 escenarios con eficiencia ponderada, localia, descanso y bajas."""
-    rng = random.Random(42)
-    h_r, a_r = h_log[:12], a_log[:12]
-    h_l5, a_l5 = h_log[:5], a_log[:5]
+def _poisson_sample(lam, rng):
+    if lam <= 0:
+        return 0
+    if lam < 30.0:
+        l_bound = math.exp(-lam)
+        k = 0
+        p = 1.0
+        while p > l_bound:
+            k += 1
+            p *= rng.random()
+        return k - 1
+    return max(0, int(round(rng.gauss(lam, math.sqrt(lam)))))
 
-    # Eficiencia ofensiva y defensiva ponderada (60% L12 + 40% L5)
-    h_off = 0.6 * media([j["f"] for j in h_r]) + 0.4 * media([j["f"] for j in h_l5])
-    h_def = 0.6 * media([j["a"] for j in h_r]) + 0.4 * media([j["a"] for j in h_l5])
-    a_off = 0.6 * media([j["f"] for j in a_r]) + 0.4 * media([j["f"] for j in a_l5])
-    a_def = 0.6 * media([j["a"] for j in a_r]) + 0.4 * media([j["a"] for j in a_l5])
 
-    # Splits de localia/visita
-    h_home = [j for j in h_log if j["home"]][:12]
-    a_away = [j for j in a_log if not j["home"]][:12]
-    if len(h_home) >= 4:
-        h_off = 0.75 * h_off + 0.25 * media([j["f"] for j in h_home])
-        h_def = 0.75 * h_def + 0.25 * media([j["a"] for j in h_home])
-    if len(a_away) >= 4:
-        a_off = 0.75 * a_off + 0.25 * media([j["f"] for j in a_away])
-        a_def = 0.75 * a_def + 0.25 * media([j["a"] for j in a_away])
+def _evaluate_injury_boost(team_abbr, injuries_map, league):
+    team_injs = injuries_map.get(team_abbr, [])
+    key_outs = []
+    for inj in team_injs:
+        st = inj.get("status", "").lower()
+        if "out" in st or "doubtful" in st:
+            key_outs.append(inj.get("name", "Titular"))
 
-    exp_h = (h_off + a_def) / 2.0
-    exp_a = (a_off + h_def) / 2.0
+    if not key_outs:
+        return {
+            "has_boost": False,
+            "multiplier": 1.0,
+            "missing_players": [],
+            "note": "",
+        }
 
-    # Ajuste por ventaja de localia, fatiga B2B y bajas confirmadas (OUT / IR / Suspendido)
-    b2b_h = False
-    b2b_a = False
-    if h_log:
-        dias_h = (HOY - dt.date.fromisoformat(h_log[0]["d"])).days
-        if dias_h == 1:
-            b2b_h = True
-    if a_log:
-        dias_a = (HOY - dt.date.fromisoformat(a_log[0]["d"])).days
-        if dias_a == 1:
-            b2b_a = True
-
-    if liga == "NBA":
-        exp_h += 1.4
-        exp_a -= 1.4
-        if b2b_h:
-            exp_h -= 1.8
-        if b2b_a:
-            exp_a -= 2.2
-        # Cada baja confirmada resta impacto ofensivo neto (~1.3 pts por baja de rotacion)
-        exp_h -= min(6.5, h_bajas_out * 1.3)
-        exp_a -= min(6.5, a_bajas_out * 1.3)
-        sd_team = 11.2
-    elif liga == "NFL":
-        exp_h += 1.1
-        exp_a -= 1.1
-        exp_h -= min(4.5, h_bajas_out * 0.9)
-        exp_a -= min(4.5, a_bajas_out * 0.9)
-        sd_team = 9.8
-    else:  # NHL
-        exp_h += 0.14
-        exp_a -= 0.14
-        if b2b_h:
-            exp_h -= 0.15
-        if b2b_a:
-            exp_a -= 0.20
-        exp_h = max(1.4, exp_h - min(0.65, h_bajas_out * 0.14))
-        exp_a = max(1.4, exp_a - min(0.65, a_bajas_out * 0.14))
-        sd_team = 0.0
-
-    wins_h = 0
-    cover_h = 0
-    over_cnt = 0
-    sum_h = 0.0
-    sum_a = 0.0
-
-    if liga in ("NBA", "NFL"):
-        for _ in range(n_sim):
-            # Factor de ritmo compartido en el partido
-            pace_shock = rng.gauss(0.0, 3.8 if liga == "NBA" else 2.5)
-            sh = max(0.0, rng.gauss(exp_h + pace_shock, sd_team))
-            sa = max(0.0, rng.gauss(exp_a + pace_shock, sd_team))
-            sum_h += sh
-            sum_a += sa
-            if sh > sa:
-                wins_h += 1
-            elif sh == sa and rng.random() < 0.5:
-                wins_h += 1
-            if spread_line is not None and (sh + spread_line) > sa:
-                cover_h += 1
-            if total_line is not None and (sh + sa) > total_line:
-                over_cnt += 1
+    capped = key_outs[:2]
+    if league == "NBA":
+        mult = 1.0 + (0.065 * len(capped))
+        note = f"+{int(round((mult - 1) * 100))}% Usage/Minutos por baja de {', '.join(capped)}"
+    elif league == "NHL":
+        mult = 1.0 + (0.055 * len(capped))
+        note = f"+{int(round((mult - 1) * 100))}% Tiempo hielo/Tiros por baja de {', '.join(capped)}"
     else:
-        # NHL: Poisson discreto + resolucion OT/Shootout
-        def sample_poisson(lam):
-            L = math.exp(-max(0.2, lam))
-            k = 0
-            p = 1.0
-            while p > L:
-                k += 1
-                p *= rng.random()
-            return k - 1
-
-        for _ in range(n_sim):
-            sh = sample_poisson(exp_h)
-            sa = sample_poisson(exp_a)
-            if sh == sa:
-                # Tiempo extra / shootout ligeramente favorable al local (52%)
-                if rng.random() < 0.52:
-                    sh += 1
-                else:
-                    sa += 1
-            sum_h += sh
-            sum_a += sa
-            if sh > sa:
-                wins_h += 1
-            if spread_line is not None and (sh + spread_line) > sa:
-                cover_h += 1
-            if total_line is not None and (sh + sa) > total_line:
-                over_cnt += 1
-
-    proj_h = round(sum_h / n_sim, 1)
-    proj_a = round(sum_a / n_sim, 1)
-    p_home = round(wins_h / n_sim, 4)
-    p_away = round(1.0 - p_home, 4)
-    p_cover_h = round(cover_h / n_sim, 4) if spread_line is not None else None
-    p_over = round(over_cnt / n_sim, 4) if total_line is not None else None
+        mult = 1.0 + (0.06 * len(capped))
+        note = f"+{int(round((mult - 1) * 100))}% Targets/Acarreos por baja de {', '.join(capped)}"
 
     return {
-        "proj_h": proj_h,
-        "proj_a": proj_a,
-        "proj_total": round(proj_h + proj_a, 1),
-        "proj_margin": round(proj_h - proj_a, 1),
-        "p_home": p_home,
-        "p_away": p_away,
-        "p_cover_h": p_cover_h,
-        "p_cover_a": round(1.0 - p_cover_h, 4) if p_cover_h is not None else None,
-        "p_over": p_over,
-        "p_under": round(1.0 - p_over, 4) if p_over is not None else None,
-        "b2b_h": b2b_h,
-        "b2b_a": b2b_a,
+        "has_boost": True,
+        "multiplier": round(mult, 4),
+        "missing_players": capped,
+        "note": note,
     }
 
 
-def forma_txt(log):
-    return "".join("G" if j["f"] > j["a"] else "P" for j in log[:5])
+def simulate_game(game, book_odds, rng):
+    league = game["league"]
+    home_wp = _parse_win_pct(game.get("home_record", "0-0"))
+    away_wp = _parse_win_pct(game.get("away_record", "0-0"))
 
+    home_inj = _evaluate_injury_boost(game["home_abbr"], game.get("injuries", {}), league)
+    away_inj = _evaluate_injury_boost(game["away_abbr"], game.get("injuries", {}), league)
 
-def construir_narrativa(liga, g, h_t, a_t, sim, h_injs, a_injs):
-    unidad = "goles" if liga == "NHL" else "puntos"
-    h_nom, a_nom = h_t["name"], a_t["name"]
-    ganador = h_nom if sim["p_home"] >= sim["p_away"] else a_nom
-    prob_gan = max(sim["p_home"], sim["p_away"])
-    marcador = (
-        f"{h_nom} {round(sim['proj_h'])} - {round(sim['proj_a'])} {a_nom}"
-        if liga in ("NBA", "NFL")
-        else f"{h_nom} {sim['proj_h']:.1f} - {sim['proj_a']:.1f} {a_nom}"
-    )
+    # Penalización ligera de eficiencia ofensiva del equipo con bajas clave
+    home_penalty = 0.975 if home_inj["has_boost"] else 1.0
+    away_penalty = 0.975 if away_inj["has_boost"] else 1.0
 
-    h_l10 = h_t["log"][:10]
-    a_l10 = a_t["log"][:10]
-    h_home = [j for j in h_t["log"] if j["home"]][:10]
-    a_away = [j for j in a_t["log"] if not j["home"]][:10]
+    # Extraer líneas reales (The Odds API -> ESPN pickcenter -> Modelo)
+    active_odds = book_odds if book_odds else game.get("espn_odds", {})
+    is_real_odds = bool(active_odds and (active_odds.get("h2h") or active_odds.get("totals") or active_odds.get("spreads")))
+    bookmaker = active_odds.get("bookmaker", "Modelo PropLab") if is_real_odds else "Modelo PropLab"
 
-    partes = []
-    if prob_gan >= 0.66:
-        partes.append(f"Ventaja sólida para {ganador} ({prob_gan:.0%} en 10,000 simulaciones), con marcador proyectado {marcador}.")
-    elif prob_gan >= 0.56:
-        partes.append(f"Ligera inclinación hacia {ganador} ({prob_gan:.0%}), proyectando {marcador}.")
+    totals_info = active_odds.get("totals", {})
+    market_total = (totals_info.get("over") or totals_info.get("under") or {}).get("point")
+
+    spreads_info = active_odds.get("spreads", {})
+    market_home_spread = (spreads_info.get("home") or {}).get("point")
+
+    if league in ("NBA", "NFL"):
+        base = LEAGUE_BASELINES[league]
+        mean_pts = base["mean_pts"]
+        std_pts = base["std_pts"]
+        home_adv = 2.6 if league == "NBA" else 1.8
+
+        strength_diff = (home_wp - away_wp) * (16.0 if league == "NBA" else 11.0)
+        raw_home = (mean_pts + (home_adv / 2.0) + (strength_diff / 2.0)) * home_penalty
+        raw_away = (mean_pts - (home_adv / 2.0) - (strength_diff / 2.0)) * away_penalty
+
+        # Anclar ligeramente al total del mercado si existe para calibrar ritmo
+        if market_total and market_total > 0:
+            raw_sum = raw_home + raw_away
+            scale = (0.65 * market_total + 0.35 * raw_sum) / raw_sum
+            raw_home *= scale
+            raw_away *= scale
+
+        pace_est = round(base["pace"] * ((raw_home + raw_away) / (2.0 * mean_pts)), 1)
+
+        home_wins = 0
+        home_covers = 0
+        overs = 0
+        sum_h = 0.0
+        sum_a = 0.0
+
+        line_total = float(market_total) if market_total else round(raw_home + raw_away - 0.5, 1)
+        line_spread = float(market_home_spread) if market_home_spread is not None else round(-(raw_home - raw_away), 1)
+
+        for _ in range(N_SIMS):
+            pace_shock = rng.gauss(0.0, std_pts * 0.35)
+            hs = max(0.0, rng.gauss(raw_home + pace_shock, std_pts * 0.92))
+            as_ = max(0.0, rng.gauss(raw_away + pace_shock, std_pts * 0.92))
+            sum_h += hs
+            sum_a += as_
+            if hs > as_:
+                home_wins += 1
+            elif hs == as_ and rng.random() < 0.5:
+                home_wins += 1
+            if (hs + line_spread) > as_:
+                home_covers += 1
+            if (hs + as_) > line_total:
+                overs += 1
+
+        proj_home = int(round(sum_h / N_SIMS))
+        proj_away = int(round(sum_a / N_SIMS))
+        if proj_home == proj_away:
+            proj_home += 1
+
+    else:  # NHL Poisson Bivariado
+        base = LEAGUE_BASELINES["NHL"]
+        shared = base["shared_lambda"]
+        strength_diff = (home_wp - away_wp) * 0.85
+        lam_home = max(1.6, (base["mean_goals"] + 0.14 + strength_diff / 2.0 - shared) * home_penalty)
+        lam_away = max(1.5, (base["mean_goals"] - 0.14 - strength_diff / 2.0 - shared) * away_penalty)
+
+        if market_total and market_total > 0:
+            raw_sum = lam_home + lam_away + 2 * shared
+            scale = (0.60 * market_total + 0.40 * raw_sum) / raw_sum
+            lam_home *= scale
+            lam_away *= scale
+
+        pace_est = round((lam_home + lam_away + 2 * shared) * 9.8, 1)  # Tiros/ritmo proyectado
+        line_total = float(market_total) if market_total else 6.0
+        line_spread = float(market_home_spread) if market_home_spread is not None else -1.5
+
+        home_wins = 0
+        home_covers = 0
+        overs = 0
+        sum_h = 0
+        sum_a = 0
+
+        for _ in range(N_SIMS):
+            g0 = _poisson_sample(shared, rng)
+            hs = _poisson_sample(lam_home, rng) + g0
+            as_ = _poisson_sample(lam_away, rng) + g0
+            sum_h += hs
+            sum_a += as_
+            if hs > as_:
+                home_wins += 1
+            elif hs == as_ and rng.random() < 0.52:
+                home_wins += 1
+            if (hs + line_spread) > as_:
+                home_covers += 1
+            if (hs + as_) > line_total:
+                overs += 1
+
+        proj_home = int(round(sum_h / N_SIMS))
+        proj_away = int(round(sum_a / N_SIMS))
+        if proj_home == proj_away:
+            proj_home += 1
+
+    p_home_win = home_wins / N_SIMS
+    p_away_win = 1.0 - p_home_win
+    p_home_cov = home_covers / N_SIMS
+    p_away_cov = 1.0 - p_home_cov
+    p_over = overs / N_SIMS
+    p_under = 1.0 - p_over
+
+    h2h = active_odds.get("h2h", {})
+    home_ml_odds = h2h.get("home") if h2h.get("home") is not None else prob_to_american(p_home_win)
+    away_ml_odds = h2h.get("away") if h2h.get("away") is not None else prob_to_american(p_away_win)
+
+    sp_home_odds = (spreads_info.get("home") or {}).get("price", -110)
+    sp_away_odds = (spreads_info.get("away") or {}).get("price", -110)
+    ov_odds = (totals_info.get("over") or {}).get("price", -110)
+    un_odds = (totals_info.get("under") or {}).get("price", -110)
+
+    game_picks = []
+
+    def build_market_pick(pick_id, market_label, selection, line_val, prob_model, odds_am, opp_odds_am, real_flag):
+        dec = american_to_decimal(odds_am)
+        if real_flag and opp_odds_am is not None:
+            imp_fair, _ = remove_vig(odds_am, opp_odds_am)
+        else:
+            imp_fair = american_to_implied(odds_am)
+        edge = (prob_model - imp_fair) * 100.0
+        ev = ((prob_model * dec) - 1.0) * 100.0
+        b = dec - 1.0
+        kelly_full = ((b * prob_model) - (1.0 - prob_model)) / b if b > 0 else 0.0
+        kelly_quarter = max(0.0, min(0.05, kelly_full * 0.25))
+
+        return {
+            "id": pick_id,
+            "type": "game",
+            "league": game["league"],
+            "game_id": game["id"],
+            "matchup": f"{game['away_abbr']} @ {game['home_abbr']}",
+            "day_offset": game["day_offset"],
+            "day_label": game["day_label"],
+            "time_mst": game["time_mst"],
+            "entity": selection,
+            "market": market_label,
+            "line": line_val,
+            "projection": f"{proj_away}-{proj_home}",
+            "odds": int(odds_am),
+            "decimal_odds": dec,
+            "bookmaker": bookmaker if real_flag else "Modelo PropLab",
+            "real_odds": real_flag,
+            "model_prob": round(prob_model * 100.0, 1),
+            "implied_prob": round(imp_fair * 100.0, 1),
+            "edge": round(edge, 1),
+            "ev": round(ev, 1),
+            "kelly_pct": round(kelly_quarter * 100.0, 2),
+            "has_injury_boost": home_inj["has_boost"] or away_inj["has_boost"],
+            "injury_note": home_inj["note"] or away_inj["note"],
+            "streak_hits": 0,
+            "streak_sample": 0,
+            "is_streak_4": False,
+        }
+
+    # Mejor lado Moneyline
+    if p_home_win >= p_away_win:
+        game_picks.append(
+            build_market_pick(
+                f"{game['id']}_ml_h", "Moneyline", f"{game['home_name']} ML", 0,
+                p_home_win, home_ml_odds, away_ml_odds, bool(h2h.get("home") is not None)
+            )
+        )
     else:
-        partes.append(f"Duelo muy cerrado ({prob_gan:.0%} para {ganador}), proyección {marcador}; conviene buscar valor en hándicap o totales.")
+        game_picks.append(
+            build_market_pick(
+                f"{game['id']}_ml_a", "Moneyline", f"{game['away_name']} ML", 0,
+                p_away_win, away_ml_odds, home_ml_odds, bool(h2h.get("away") is not None)
+            )
+        )
 
-    partes.append(
-        f"{h_nom} (racha {forma_txt(h_t['log'])}) anota {media([j['f'] for j in h_l10]):.1f} y recibe {media([j['a'] for j in h_l10]):.1f} {unidad} en L10 "
-        f"({sum(j['f'] > j['a'] for j in h_home)}-{sum(j['f'] < j['a'] for j in h_home)} en casa)."
-    )
-    partes.append(
-        f"{a_nom} (racha {forma_txt(a_t['log'])}) promedia {media([j['f'] for j in a_l10]):.1f} a favor y {media([j['a'] for j in a_l10]):.1f} en contra "
-        f"({sum(j['f'] > j['a'] for j in a_away)}-{sum(j['f'] < j['a'] for j in a_away)} de visita)."
-    )
+    # Mejor lado Spread
+    if p_home_cov >= p_away_cov:
+        lbl = f"{game['home_abbr']} {line_spread:+g}"
+        game_picks.append(
+            build_market_pick(
+                f"{game['id']}_sp_h", "Spread", lbl, line_spread,
+                p_home_cov, sp_home_odds, sp_away_odds, bool(spreads_info.get("home"))
+            )
+        )
+    else:
+        away_sp = -line_spread
+        lbl = f"{game['away_abbr']} {away_sp:+g}"
+        game_picks.append(
+            build_market_pick(
+                f"{game['id']}_sp_a", "Spread", lbl, away_sp,
+                p_away_cov, sp_away_odds, sp_home_odds, bool(spreads_info.get("away"))
+            )
+        )
 
-    if sim["b2b_h"]:
-        partes.append(f"Alerta fatiga: {h_nom} jugó ayer (back-to-back), lo que suele reducir su eficiencia ofensiva.")
-    if sim["b2b_a"]:
-        partes.append(f"Alerta fatiga: {a_nom} viene de jugar ayer (back-to-back) y viaja con menos descanso.")
+    # Mejor lado Total
+    if p_over >= p_under:
+        game_picks.append(
+            build_market_pick(
+                f"{game['id']}_tot_o", "Total Puntos", f"Over {line_total}", line_total,
+                p_over, ov_odds, un_odds, bool(totals_info.get("over"))
+            )
+        )
+    else:
+        game_picks.append(
+            build_market_pick(
+                f"{game['id']}_tot_u", "Total Puntos", f"Under {line_total}", line_total,
+                p_under, un_odds, ov_odds, bool(totals_info.get("under"))
+            )
+        )
 
-    h_out = [x["name"] for x in h_injs if x["severity"] == "out"]
-    a_out = [x["name"] for x in a_injs if x["severity"] == "out"]
-    h_q = [x["name"] for x in h_injs if x["severity"] in ("doubtful", "questionable")]
-    a_q = [x["name"] for x in a_injs if x["severity"] in ("doubtful", "questionable")]
+    game_summary = {
+        "id": game["id"],
+        "league": game["league"],
+        "day_offset": game["day_offset"],
+        "day_label": game["day_label"],
+        "time_mst": game["time_mst"],
+        "status_detail": game["status_detail"],
+        "home_abbr": game["home_abbr"],
+        "away_abbr": game["away_abbr"],
+        "home_name": game["home_name"],
+        "away_name": game["away_name"],
+        "home_logo": game["home_logo"],
+        "away_logo": game["away_logo"],
+        "home_record": game["home_record"],
+        "away_record": game["away_record"],
+        "proj_home": proj_home,
+        "proj_away": proj_away,
+        "proj_total": round(proj_home + proj_away, 1),
+        "pace_est": pace_est,
+        "home_win_prob": round(p_home_win * 100.0, 1),
+        "away_win_prob": round(p_away_win * 100.0, 1),
+        "market_spread": line_spread,
+        "market_total": line_total,
+        "real_odds": is_real_odds,
+        "bookmaker": bookmaker,
+        "injuries": game.get("injuries", {}),
+        "home_injury_boost": home_inj,
+        "away_injury_boost": away_inj,
+    }
 
-    if h_out:
-        partes.append(f"Bajas confirmadas en {h_nom}: {', '.join(h_out[:5])} (redistribuye volumen ofensivo en el quinteto/línea titular).")
-    if a_out:
-        partes.append(f"Bajas confirmadas en {a_nom}: {', '.join(a_out[:5])}.")
-    if h_q or a_q:
-        dudas = [f"{n} ({h_nom})" for n in h_q[:3]] + [f"{n} ({a_nom})" for n in a_q[:3]]
-        partes.append(f"En duda (revisar antes del inicio): {', '.join(dudas)}.")
-
-    h2h = [j for j in h_t["log"] if j["opp"] == g["away"]][:5]
-    if h2h:
-        partes.append(f"Serie directa reciente: {h_nom} ganó {sum(j['f'] > j['a'] for j in h2h)} de los últimos {len(h2h)} enfrentamientos.")
-
-    # Evaluacion de mercados reales
-    odds = g.get("odds", {})
-    recomendaciones = []
-    if "h2h" in odds:
-        for side, nm, p_mod, am, bk in (
-            ("home", h_nom, sim["p_home"], odds["h2h"]["home"], odds["h2h"]["home_book"]),
-            ("away", a_nom, sim["p_away"], odds["h2h"]["away"], odds["h2h"]["away_book"]),
-        ):
-            imp = impl_prob(am)
-            if imp:
-                edge = (p_mod - imp) * 100
-                if edge >= 3.0:
-                    recomendaciones.append({
-                        "market": "Moneyline",
-                        "pick": f"{nm} ML",
-                        "odds": am,
-                        "book": bk,
-                        "model_prob": round(p_mod * 100, 1),
-                        "imp_prob": round(imp * 100, 1),
-                        "edge": round(edge, 1),
-                        "kelly": kelly_pct(p_mod, am),
-                    })
-    if "spread" in odds and sim["p_cover_h"] is not None:
-        sp = odds["spread"]
-        for side, nm, ln, p_mod, am, bk in (
-            ("home", h_nom, sp["home_line"], sim["p_cover_h"], sp["home_odds"], sp["home_book"]),
-            ("away", a_nom, sp["away_line"], sim["p_cover_a"], sp["away_odds"], sp["away_book"]),
-        ):
-            imp = impl_prob(am)
-            if imp:
-                edge = (p_mod - imp) * 100
-                if edge >= 2.5:
-                    recomendaciones.append({
-                        "market": "Hándicap",
-                        "pick": f"{nm} {ln:+.1f}",
-                        "odds": am,
-                        "book": bk,
-                        "model_prob": round(p_mod * 100, 1),
-                        "imp_prob": round(imp * 100, 1),
-                        "edge": round(edge, 1),
-                        "kelly": kelly_pct(p_mod, am),
-                    })
-    if "total" in odds and sim["p_over"] is not None:
-        tot = odds["total"]
-        for side, lbl, p_mod, am, bk in (
-            ("over", f"Over {tot['line']}", sim["p_over"], tot["over"], tot["over_book"]),
-            ("under", f"Under {tot['line']}", sim["p_under"], tot["under"], tot["under_book"]),
-        ):
-            imp = impl_prob(am)
-            if imp:
-                edge = (p_mod - imp) * 100
-                if edge >= 2.5:
-                    recomendaciones.append({
-                        "market": "Total",
-                        "pick": lbl,
-                        "odds": am,
-                        "book": bk,
-                        "model_prob": round(p_mod * 100, 1),
-                        "imp_prob": round(imp * 100, 1),
-                        "edge": round(edge, 1),
-                        "kelly": kelly_pct(p_mod, am),
-                    })
-
-    recomendaciones.sort(key=lambda x: -x["edge"])
-    return marcador, " ".join(partes), recomendaciones
+    return game_summary, game_picks
 
 
-def main():
-    with open("sitio/data.json", encoding="utf-8") as f:
-        jug_data = json.load(f)
-    with open("sitio/equipos.json", encoding="utf-8") as f:
-        eq_data = json.load(f)
+def simulate_player_props(game, real_props_list, rng):
+    league = game["league"]
+    injuries_map = game.get("injuries", {})
+    real_by_key = {(p["player_norm"], p["market_key"]): p for p in (real_props_list or [])}
 
-    partidos_analisis = []
-    for liga in ("NBA", "NHL", "NFL"):
-        por_eq, por_jug = descargar_lesiones(liga)
-        # Marcar lesiones en jugadores e impacto en companeros
-        for p in jug_data.get(liga, []):
-            reg = por_jug.get(limpio(p["name"]))
-            if reg:
-                p["inj"] = reg["status"]
-                p["inj_severity"] = reg["severity"]
-                p["inj_detail"] = reg["detail"]
-            for imp_item in p.get("imp", []):
-                r_comp = por_jug.get(limpio(imp_item["name"]))
-                if r_comp:
-                    imp_item["status"] = r_comp["status"]
-                    imp_item["out"] = r_comp["severity"] == "out"
+    prop_picks = []
+    players_out = []
 
-        lg_obj = eq_data.get("leagues", {}).get(liga, {})
-        teams = lg_obj.get("teams", {})
-        for g in lg_obj.get("next", []):
-            h_t = teams.get(g["home"])
-            a_t = teams.get(g["away"])
-            if not h_t or not a_t or len(h_t["log"]) < 4 or len(a_t["log"]) < 4:
+    stat_defaults = {
+        "NBA": [
+            ("player_points", "Puntos"),
+            ("player_rebounds", "Rebotes"),
+            ("player_assists", "Asistencias"),
+            ("player_threes", "Triples"),
+            ("player_points_rebounds_assists", "Pts + Reb + Ast"),
+        ],
+        "NHL": [
+            ("player_shots_on_goal", "Tiros a Puerta"),
+            ("player_points", "Puntos"),
+            ("player_goals", "Goles"),
+            ("player_assists", "Asistencias"),
+        ],
+        "NFL": [
+            ("player_pass_yds", "Yardas Pase"),
+            ("player_rush_yds", "Yardas Carrera"),
+            ("player_reception_yds", "Yardas Recepción"),
+            ("player_receptions", "Recepciones"),
+        ],
+    }
+
+    for player in game.get("players", []):
+        logs = player.get("logs", {})
+        if not logs:
+            continue
+
+        boost_info = _evaluate_injury_boost(player["team"], injuries_map, league)
+        mult = boost_info["multiplier"]
+
+        player_card = {
+            "id": f"{game['id']}_{player['id']}",
+            "league": league,
+            "game_id": game["id"],
+            "matchup": f"{game['away_abbr']} @ {game['home_abbr']}",
+            "day_offset": game["day_offset"],
+            "day_label": game["day_label"],
+            "name": player["name"],
+            "team": player["team"],
+            "opponent": player["opponent"],
+            "position": player.get("position", ""),
+            "headshot": player.get("headshot", ""),
+            "has_injury_boost": boost_info["has_boost"],
+            "injury_note": boost_info["note"],
+            "props": [],
+        }
+
+        for mkey, mlabel in stat_defaults.get(league, []):
+            series = logs.get(mkey)
+            if not series or len(series) < 3:
                 continue
-            h_injs = por_eq.get(g["home"]) or por_eq.get(g["home_name"]) or []
-            a_injs = por_eq.get(g["away"]) or por_eq.get(g["away_name"]) or []
-            g["injuries"] = {"home": h_injs, "away": a_injs}
 
-            h_out_cnt = sum(1 for x in h_injs if x["severity"] == "out")
-            a_out_cnt = sum(1 for x in a_injs if x["severity"] == "out")
-            sp_line = g.get("odds", {}).get("spread", {}).get("home_line")
-            tot_line = g.get("odds", {}).get("total", {}).get("line")
+            l5 = series[:5]
+            avg_l10 = sum(series) / len(series)
+            avg_l5 = sum(l5) / len(l5)
+            weighted_mean = ((0.60 * avg_l5) + (0.40 * avg_l10)) * mult
 
-            sim = simular_partido(liga, h_t["log"], a_t["log"], h_out_cnt, a_out_cnt, sp_line, tot_line)
-            marcador, narrativa, recs = construir_narrativa(liga, g, h_t, a_t, sim, h_injs, a_injs)
-            prob_top = max(sim["p_home"], sim["p_away"])
-            conf = "Alta" if prob_top >= 0.66 else "Media" if prob_top >= 0.56 else "Parejo"
+            variance = sum((x - avg_l10) ** 2 for x in series) / max(1, len(series) - 1)
+            std_dev = max(0.65, math.sqrt(variance))
+
+            real_entry = real_by_key.get((player["norm"], mkey))
+            if real_entry:
+                line = real_entry["line"]
+                over_odds = real_entry["over_odds"] if real_entry["over_odds"] is not None else -110
+                under_odds = real_entry["under_odds"] if real_entry["under_odds"] is not None else -110
+                book_name = real_entry["bookmaker"]
+                is_real = True
+            else:
+                # Línea justa redondeada a .5 cuando el libro aún no abre ese prop
+                base_line = round((0.5 * avg_l5 + 0.5 * avg_l10) * 2.0) / 2.0
+                if base_line == int(base_line):
+                    base_line += 0.5
+                line = max(0.5, base_line)
+                over_odds = -110
+                under_odds = -110
+                book_name = "Modelo PropLab"
+                is_real = False
+
+            # Simulación Monte Carlo de 10,000 escenarios para el jugador
+            over_hits = 0
+            under_hits = 0
+            use_poisson = league == "NHL" or mkey in ("player_threes", "player_receptions", "player_anytime_td")
+
+            for _ in range(N_SIMS):
+                if use_poisson:
+                    sim_val = _poisson_sample(max(0.1, weighted_mean), rng)
+                else:
+                    sim_val = max(0.0, rng.gauss(weighted_mean, std_dev))
+                if sim_val > line:
+                    over_hits += 1
+                elif sim_val < line:
+                    under_hits += 1
+
+            valid_sims = max(1, over_hits + under_hits)
+            p_over = over_hits / valid_sims
+            p_under = under_hits / valid_sims
+
+            if p_over >= p_under:
+                side = "Over"
+                prob_model = p_over
+                odds_am = over_odds
+                opp_am = under_odds
+                l5_hits = sum(1 for v in l5 if v > line)
+            else:
+                side = "Under"
+                prob_model = p_under
+                odds_am = under_odds
+                opp_am = over_odds
+                l5_hits = sum(1 for v in l5 if v < line)
+
+            dec = american_to_decimal(odds_am)
+            if is_real:
+                imp_fair, _ = remove_vig(odds_am, opp_am)
+            else:
+                imp_fair = 0.50
+
+            edge = (prob_model - imp_fair) * 100.0
+            ev = ((prob_model * dec) - 1.0) * 100.0
+            b = dec - 1.0
+            kelly_full = ((b * prob_model) - (1.0 - prob_model)) / b if b > 0 else 0.0
+            kelly_quarter = max(0.0, min(0.05, kelly_full * 0.25))
+            is_streak_4 = len(l5) >= 4 and l5_hits >= 4
 
             pick_obj = {
-                "id": g["id"],
-                "league": liga,
-                "time": g["time"],
-                "iso": g["iso"],
-                "day_offset": g.get("day_offset", 0),
-                "home": g["home"],
-                "away": g["away"],
-                "home_name": h_t["name"],
-                "away_name": a_t["name"],
-                "home_rec": h_t.get("record", ""),
-                "away_rec": a_t.get("record", ""),
-                "winner": h_t["name"] if sim["p_home"] >= sim["p_away"] else a_t["name"],
-                "win_prob": round(prob_top * 100, 1),
-                "confidence": conf,
-                "score": marcador,
-                "sim": sim,
-                "odds": g.get("odds", {}),
-                "injuries": {"home": h_injs, "away": a_injs},
-                "narrative": narrativa,
-                "value_bets": recs,
+                "id": f"{game['id']}_{player['id']}_{mkey}",
+                "type": "prop",
+                "league": league,
+                "game_id": game["id"],
+                "matchup": f"{game['away_abbr']} @ {game['home_abbr']}",
+                "day_offset": game["day_offset"],
+                "day_label": game["day_label"],
+                "time_mst": game["time_mst"],
+                "entity": f"{player['name']} ({player['team']})",
+                "player_name": player["name"],
+                "team": player["team"],
+                "market": mlabel,
+                "selection": f"{side} {line} {mlabel}",
+                "side": side,
+                "line": line,
+                "projection": round(weighted_mean, 1),
+                "l5_values": l5,
+                "l5_avg": round(avg_l5, 1),
+                "l10_avg": round(avg_l10, 1),
+                "odds": int(odds_am),
+                "decimal_odds": dec,
+                "bookmaker": book_name,
+                "real_odds": is_real,
+                "model_prob": round(prob_model * 100.0, 1),
+                "implied_prob": round(imp_fair * 100.0, 1),
+                "edge": round(edge, 1),
+                "ev": round(ev, 1),
+                "kelly_pct": round(kelly_quarter * 100.0, 2),
+                "has_injury_boost": boost_info["has_boost"],
+                "injury_note": boost_info["note"],
+                "streak_hits": l5_hits,
+                "streak_sample": len(l5),
+                "is_streak_4": is_streak_4,
             }
-            g["pick"] = pick_obj
-            partidos_analisis.append(pick_obj)
 
-    partidos_analisis.sort(key=lambda x: (x["day_offset"], -x["win_prob"]))
-    picks_salida = {
-        "updated": AHORA.strftime("%Y-%m-%d %H:%M MST"),
-        "matches": partidos_analisis,
-    }
+            prop_picks.append(pick_obj)
+            player_card["props"].append(pick_obj)
 
-    with open("sitio/data.json", "w", encoding="utf-8") as f:
-        json.dump(jug_data, f, ensure_ascii=False, separators=(",", ":"))
-    with open("sitio/equipos.json", "w", encoding="utf-8") as f:
-        json.dump(eq_data, f, ensure_ascii=False, separators=(",", ":"))
-    with open("sitio/picks.json", "w", encoding="utf-8") as f:
-        json.dump(picks_salida, f, ensure_ascii=False, separators=(",", ":"))
-    print(f"picks.json generado con {len(partidos_analisis)} partidos analizados.")
+        if player_card["props"]:
+            players_out.append(player_card)
 
-
-if __name__ == "__main__":
-    main()
+    return players_out, prop_picks
