@@ -1,11 +1,19 @@
 import json
 import os
 import time
+import traceback
 import unicodedata
+import urllib.error
 import urllib.request
 from datetime import datetime, timedelta, timezone
 
-from motor_simulacion import simular_partido, evaluar_player_prop, estimar_momios_modelo
+from motor_simulacion import (
+    simular_partido,
+    evaluar_player_prop,
+    estimar_momios_modelo,
+    fmt_momio,
+    _safe_float,
+)
 from picks import generar_top_picks_y_props
 
 MST = timezone(timedelta(hours=-7))
@@ -53,12 +61,22 @@ def norm_name(s):
     return " ".join(s.split())
 
 
-def fetch_json(url, timeout=14):
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 PropLab/4.0"})
+def fetch_json(url, timeout=14, log_errors=False):
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 PropLab/4.1"})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return json.loads(resp.read().decode("utf-8"))
-    except Exception:
+    except urllib.error.HTTPError as e:
+        if log_errors:
+            try:
+                body = e.read().decode("utf-8", errors="ignore")[:220]
+            except Exception:
+                body = ""
+            print(f"[HTTP {e.code}] Error consultando API: {body}")
+        return None
+    except Exception as e:
+        if log_errors:
+            print(f"[Error Red] {e}")
         return None
 
 
@@ -87,6 +105,7 @@ def guardar_cache(path, payload):
 def obtener_odds_reales():
     api_key = os.environ.get("ODDS_API_KEY", "").strip()
     if not api_key:
+        print("AVISO: ODDS_API_KEY vacía en Secrets.")
         return {}
     cached = cargar_cache(CACHE_ODDS_FILE, 1500)
     if cached is not None:
@@ -98,9 +117,12 @@ def obtener_odds_reales():
             f"https://api.the-odds-api.com/v4/sports/{sport_key}/odds/"
             f"?apiKey={api_key}&regions=us&markets=h2h,spreads,totals&oddsFormat=american"
         )
-        data = fetch_json(url)
+        data = fetch_json(url, log_errors=True)
         if isinstance(data, list):
             resultado[dep] = data
+            print(f"The Odds API {dep}: {len(data)} eventos descargados.")
+        elif isinstance(data, dict) and data.get("message"):
+            print(f"The Odds API {dep} mensaje: {data.get('message')}")
         time.sleep(0.35)
 
     if resultado:
@@ -122,21 +144,21 @@ def obtener_props_evento_odds_api(sport_key, event_id, deporte, props_cache):
         f"?apiKey={api_key}&regions=us&markets={markets}&oddsFormat=american"
     )
     data = fetch_json(url)
-    time.sleep(0.30)
+    time.sleep(0.28)
 
     agrupado = {}
-    if data and isinstance(data, dict):
-        for bk in data.get("bookmakers", []):
-            title = bk.get("title", "")
+    if isinstance(data, dict):
+        for bk in data.get("bookmakers") or []:
+            title = bk.get("title") or ""
             if "espn" in title.lower():
                 continue
-            for mk in bk.get("markets", []):
-                mkey = mk.get("key", "")
+            for mk in bk.get("markets") or []:
+                mkey = mk.get("key") or ""
                 if mkey not in MARKET_LABELS:
                     continue
-                for oc in mk.get("outcomes", []):
+                for oc in mk.get("outcomes") or []:
                     player_name = oc.get("description") or oc.get("name") or ""
-                    side = oc.get("name", "")
+                    side = oc.get("name") or ""
                     point = oc.get("point")
                     price = oc.get("price")
                     if not player_name or price is None:
@@ -147,20 +169,22 @@ def obtener_props_evento_odds_api(sport_key, event_id, deporte, props_cache):
                     if point is None or side not in ("Over", "Under"):
                         continue
 
+                    pt_val = _safe_float(point, 0.5)
+                    pr_val = int(round(_safe_float(price, -110)))
                     item_key = (norm_name(player_name), mkey)
                     if item_key not in agrupado:
                         agrupado[item_key] = {
                             "jugador": player_name,
                             "market_key": mkey,
-                            "linea": float(point),
-                            "fuente": title,
+                            "linea": pt_val,
+                            "fuente": title or "Bookmaker",
                         }
-                    if float(point) == agrupado[item_key]["linea"]:
+                    if pt_val == agrupado[item_key]["linea"]:
                         if side == "Over" and "momio_over" not in agrupado[item_key]:
-                            agrupado[item_key]["momio_over"] = int(price)
-                            agrupado[item_key]["fuente"] = title
+                            agrupado[item_key]["momio_over"] = pr_val
+                            agrupado[item_key]["fuente"] = title or "Bookmaker"
                         elif side == "Under" and "momio_under" not in agrupado[item_key]:
-                            agrupado[item_key]["momio_under"] = int(price)
+                            agrupado[item_key]["momio_under"] = pr_val
 
     lista = list(agrupado.values())
     props_cache[ckey] = lista
@@ -168,36 +192,38 @@ def obtener_props_evento_odds_api(sport_key, event_id, deporte, props_cache):
 
 
 def buscar_odds_partido(odds_list, home_name, away_name):
-    h_tok = home_name.lower().split()[-1]
-    a_tok = away_name.lower().split()[-1]
-    for ev in odds_list:
+    h_tok = (home_name or "local").lower().split()[-1]
+    a_tok = (away_name or "visita").lower().split()[-1]
+    for ev in odds_list or []:
         eh = (ev.get("home_team") or "").lower()
         ea = (ev.get("away_team") or "").lower()
         if h_tok in eh and a_tok in ea:
-            parsed = {"event_id": ev.get("id", ""), "fuente": "Bookmaker"}
-            for bk in ev.get("bookmakers", []):
-                title = bk.get("title", "")
+            parsed = {"event_id": ev.get("id") or "", "fuente": "Bookmaker"}
+            for bk in ev.get("bookmakers") or []:
+                title = bk.get("title") or ""
                 if "espn" in title.lower():
                     continue
-                parsed["fuente"] = title
-                for mk in bk.get("markets", []):
+                parsed["fuente"] = title or "Bookmaker"
+                for mk in bk.get("markets") or []:
                     key = mk.get("key")
-                    outcomes = mk.get("outcomes", [])
+                    outcomes = mk.get("outcomes") or []
                     if key == "h2h":
                         for oc in outcomes:
-                            if h_tok in oc.get("name", "").lower():
-                                parsed["ml_local"] = oc.get("price")
-                            elif a_tok in oc.get("name", "").lower():
-                                parsed["ml_visitante"] = oc.get("price")
+                            nm = (oc.get("name") or "").lower()
+                            if h_tok in nm and oc.get("price") is not None:
+                                parsed["ml_local"] = int(round(_safe_float(oc.get("price"), -110)))
+                            elif a_tok in nm and oc.get("price") is not None:
+                                parsed["ml_visitante"] = int(round(_safe_float(oc.get("price"), -110)))
                     elif key == "spreads":
                         for oc in outcomes:
-                            if h_tok in oc.get("name", "").lower():
-                                parsed["spread_local"] = oc.get("point")
-                                parsed["spread_odds_local"] = oc.get("price", -110)
+                            nm = (oc.get("name") or "").lower()
+                            if h_tok in nm and oc.get("point") is not None:
+                                parsed["spread_local"] = _safe_float(oc.get("point"), -1.5)
+                                parsed["spread_odds_local"] = int(round(_safe_float(oc.get("price"), -110)))
                     elif key == "totals":
                         for oc in outcomes:
-                            if oc.get("name") == "Over":
-                                parsed["linea_total"] = oc.get("point")
+                            if oc.get("name") == "Over" and oc.get("point") is not None:
+                                parsed["linea_total"] = _safe_float(oc.get("point"), 220.0)
                 if "ml_local" in parsed or "linea_total" in parsed:
                     return parsed
     return None
@@ -215,11 +241,16 @@ def _parse_record_win_pct(rec_str):
     return 0.50
 
 
+def _extract_score_num(score_field):
+    if isinstance(score_field, dict):
+        return _safe_float(score_field.get("value"), 0.0)
+    return _safe_float(score_field, 0.0)
+
+
 def obtener_perfil_equipo_espn(sport, league, deporte, team_id, record_str, fecha_juego_dt, team_cache):
     cache_key = f"{league}_{team_id}"
     if cache_key in team_cache:
         base = dict(team_cache[cache_key])
-        # Evaluar B2B específico para la fecha de este partido
         last_dt = base.get("_last_game_dt")
         if last_dt and fecha_juego_dt:
             diff_h = (fecha_juego_dt - last_dt).total_seconds() / 3600.0
@@ -277,29 +308,32 @@ def obtener_perfil_equipo_espn(sport, league, deporte, team_id, record_str, fech
         return perfil
 
     sched = fetch_json(f"https://site.api.espn.com/apis/site/v2/sports/{sport}/{league}/teams/{team_id}/schedule")
-    time.sleep(0.15)
+    time.sleep(0.14)
 
     juegos_comp = []
-    if sched and isinstance(sched, dict):
-        for ev in sched.get("events", []):
-            comp = (ev.get("competitions") or [{}])[0]
-            if not comp.get("status", {}).get("type", {}).get("completed", False):
+    if isinstance(sched, dict):
+        for ev in sched.get("events") or []:
+            comp = ((ev.get("competitions") or [{}])[0]) or {}
+            status_type = (comp.get("status") or {}).get("type") or {}
+            if not status_type.get("completed", False):
                 continue
-            c_list = comp.get("competitors", [])
-            yo = next((c for c in c_list if str(c.get("id")) == str(team_id) or str(c.get("team", {}).get("id")) == str(team_id)), None)
+            c_list = comp.get("competitors") or []
+            yo = next((c for c in c_list if str(c.get("id")) == str(team_id) or str((c.get("team") or {}).get("id")) == str(team_id)), None)
             riv = next((c for c in c_list if c is not yo), None)
             if yo and riv:
                 try:
-                    sc_yo = float(yo.get("score", {}).get("value", 0))
-                    sc_riv = float(riv.get("score", {}).get("value", 0))
+                    sc_yo = _extract_score_num(yo.get("score"))
+                    sc_riv = _extract_score_num(riv.get("score"))
+                    if sc_yo == 0 and sc_riv == 0:
+                        continue
                     es_local = yo.get("homeAway") == "home"
                     gano = bool(yo.get("winner", sc_yo > sc_riv))
-                    ls = [float(x.get("value", 0)) for x in yo.get("linescores", []) if x.get("value") is not None]
-                    riv_id = str(riv.get("id") or riv.get("team", {}).get("id") or "")
-                    riv_abbr = riv.get("team", {}).get("abbreviation", "RIV")
+                    ls = [_safe_float(x.get("value"), 0.0) for x in (yo.get("linescores") or []) if isinstance(x, dict) and x.get("value") is not None]
+                    riv_id = str(riv.get("id") or (riv.get("team") or {}).get("id") or "")
+                    riv_abbr = (riv.get("team") or {}).get("abbreviation", "RIV")
                     ev_dt = None
                     try:
-                        ev_dt = datetime.fromisoformat(ev.get("date", "").replace("Z", "+00:00")).astimezone(MST)
+                        ev_dt = datetime.fromisoformat((ev.get("date") or "").replace("Z", "+00:00")).astimezone(MST)
                     except Exception:
                         pass
                     juegos_comp.append({
@@ -332,7 +366,6 @@ def obtener_perfil_equipo_espn(sport, league, deporte, team_id, record_str, fech
         pf_loc = sum(j["pf"] for j in loc_j) / len(loc_j) if loc_j else pf_tot
         pf_vis = sum(j["pf"] for j in vis_j) / len(vis_j) if vis_j else pf_tot
 
-        # Parciales promedio por cuarto / periodo
         max_p = 3 if deporte == "NHL" else 4
         parciales = []
         for p_idx in range(max_p):
@@ -387,32 +420,42 @@ def obtener_perfil_equipo_espn(sport, league, deporte, team_id, record_str, fech
             perfil["net_rtg"] = f"{diff_pg:+.1f} pts/j"
 
     stats_resp = fetch_json(f"https://site.api.espn.com/apis/site/v2/sports/{sport}/{league}/teams/{team_id}/statistics")
-    time.sleep(0.15)
-    if stats_resp and isinstance(stats_resp, dict):
-        cats = stats_resp.get("results", {}).get("stats", {}).get("categories", [])
-        stat_map = {st.get("name", ""): st.get("value") for c in cats for st in c.get("stats", [])}
-        if deporte == "NBA":
-            if stat_map.get("fieldGoalPct"):
-                perfil["efg_pct"] = round(float(stat_map["fieldGoalPct"]) + 5.6, 1)
-            if stat_map.get("threePointFieldGoalPct"):
-                perfil["three_pct"] = round(float(stat_map["threePointFieldGoalPct"]), 1)
-        elif deporte == "NHL":
-            if stat_map.get("powerPlayPct"):
-                perfil["pp_pct"] = round(float(stat_map["powerPlayPct"]), 1)
-            if stat_map.get("penaltyKillPct"):
-                perfil["pk_pct"] = round(float(stat_map["penaltyKillPct"]), 1)
-            sog = stat_map.get("avgShots") or stat_map.get("shotsOnGoal")
-            if sog and float(sog) < 60:
-                perfil["tiros_juego"] = round(float(sog), 1)
-            if stat_map.get("savePct") and float(stat_map["savePct"]) < 1.0:
-                perfil["portero_sv_pct"] = round(float(stat_map["savePct"]), 3)
-        elif deporte == "NFL":
-            if stat_map.get("totalYardsPerGame"):
-                perfil["yardas_juego"] = round(float(stat_map["totalYardsPerGame"]), 1)
-            if stat_map.get("thirdDownConvPct"):
-                perfil["success_rate"] = round(float(stat_map["thirdDownConvPct"]), 1)
-            if stat_map.get("redZoneScoringPct"):
-                perfil["red_zone_pct"] = round(float(stat_map["redZoneScoringPct"]), 1)
+    time.sleep(0.14)
+    if isinstance(stats_resp, dict):
+        res_obj = stats_resp.get("results") or {}
+        st_obj = res_obj.get("stats") or {}
+        cats = st_obj.get("categories") or []
+        stat_map = {
+            st.get("name", ""): st.get("value")
+            for c in cats
+            for st in (c.get("stats") or [])
+            if isinstance(st, dict)
+        }
+        try:
+            if deporte == "NBA":
+                if stat_map.get("fieldGoalPct") is not None:
+                    perfil["efg_pct"] = round(_safe_float(stat_map["fieldGoalPct"], 48.0) + 5.6, 1)
+                if stat_map.get("threePointFieldGoalPct") is not None:
+                    perfil["three_pct"] = round(_safe_float(stat_map["threePointFieldGoalPct"], 36.0), 1)
+            elif deporte == "NHL":
+                if stat_map.get("powerPlayPct") is not None:
+                    perfil["pp_pct"] = round(_safe_float(stat_map["powerPlayPct"], 20.5), 1)
+                if stat_map.get("penaltyKillPct") is not None:
+                    perfil["pk_pct"] = round(_safe_float(stat_map["penaltyKillPct"], 80.0), 1)
+                sog = stat_map.get("avgShots") or stat_map.get("shotsOnGoal")
+                if sog is not None and _safe_float(sog, 30.0) < 60:
+                    perfil["tiros_juego"] = round(_safe_float(sog, 30.0), 1)
+                if stat_map.get("savePct") is not None and _safe_float(stat_map["savePct"], 0.906) < 1.0:
+                    perfil["portero_sv_pct"] = round(_safe_float(stat_map["savePct"], 0.906), 3)
+            elif deporte == "NFL":
+                if stat_map.get("totalYardsPerGame") is not None:
+                    perfil["yardas_juego"] = round(_safe_float(stat_map["totalYardsPerGame"], 340.0), 1)
+                if stat_map.get("thirdDownConvPct") is not None:
+                    perfil["success_rate"] = round(_safe_float(stat_map["thirdDownConvPct"], 45.0), 1)
+                if stat_map.get("redZoneScoringPct") is not None:
+                    perfil["red_zone_pct"] = round(_safe_float(stat_map["redZoneScoringPct"], 58.0), 1)
+        except Exception:
+            pass
 
     team_cache[cache_key] = dict(perfil)
     out = dict(perfil)
@@ -421,23 +464,25 @@ def obtener_perfil_equipo_espn(sport, league, deporte, team_id, record_str, fech
 
 
 def construir_h2h(st_loc, st_vis, loc_abbr, vis_abbr, vis_team_id):
-    juegos_loc = st_loc.pop("_juegos_raw", [])
+    juegos_loc = st_loc.pop("_juegos_raw", []) or []
     st_vis.pop("_juegos_raw", None)
     directos = [j for j in juegos_loc if j.get("riv_id") == str(vis_team_id)]
     if not directos:
         return {"serie": "Sin duelos previos esta temporada", "juegos": []}
 
-    w_loc = sum(1 for j in directos if j["gano"])
+    w_loc = sum(1 for j in directos if j.get("gano"))
     w_vis = len(directos) - w_loc
     detalles = []
     for j in directos[-4:]:
-        sc_l = int(j["pf"]) if j["pf"].is_integer() else j["pf"]
-        sc_v = int(j["pa"]) if j["pa"].is_integer() else j["pa"]
+        pf_v = _safe_float(j.get("pf"), 0)
+        pa_v = _safe_float(j.get("pa"), 0)
+        sc_l = int(pf_v) if pf_v.is_integer() else pf_v
+        sc_v = int(pa_v) if pa_v.is_integer() else pa_v
         detalles.append({
-            "fecha": j["fecha"],
+            "fecha": j.get("fecha", ""),
             "marcador": f"{vis_abbr} {sc_v} - {sc_l} {loc_abbr}",
-            "ganador": loc_abbr if j["gano"] else vis_abbr,
-            "total": round(j["pf"] + j["pa"], 1),
+            "ganador": loc_abbr if j.get("gano") else vis_abbr,
+            "total": round(pf_v + pa_v, 1),
         })
     return {
         "serie": f"{loc_abbr} {w_loc} - {w_vis} {vis_abbr}",
@@ -447,8 +492,9 @@ def construir_h2h(st_loc, st_vis, loc_abbr, vis_abbr, vis_team_id):
 
 def extraer_clima_estadio(comp_data, summary_data, deporte):
     info = {"estadio": "", "techado": False, "resumen": "", "penalizacion_pts": 0.0}
-    venue = comp_data.get("venue") or (summary_data or {}).get("gameInfo", {}).get("venue") or {}
-    estadio = venue.get("fullName", "")
+    game_info = (summary_data or {}).get("gameInfo") or {}
+    venue = (comp_data or {}).get("venue") or game_info.get("venue") or {}
+    estadio = venue.get("fullName") or ""
     techado = bool(venue.get("indoor", False))
     info["estadio"] = estadio
     info["techado"] = techado
@@ -457,9 +503,9 @@ def extraer_clima_estadio(comp_data, summary_data, deporte):
         info["resumen"] = f"{estadio} (Arena techada)" if estadio else "Arena estándar"
         return info
 
-    weather = comp_data.get("weather") or (summary_data or {}).get("gameInfo", {}).get("weather") or {}
+    weather = (comp_data or {}).get("weather") or game_info.get("weather") or {}
     temp = weather.get("temperature")
-    cond = weather.get("displayValue", "")
+    cond = weather.get("displayValue") or ""
 
     if techado:
         info["resumen"] = f"🏟️ {estadio} (Domo techado · clima controlado)"
@@ -468,10 +514,11 @@ def extraer_clima_estadio(comp_data, summary_data, deporte):
     penal = 0.0
     partes = [f"🏟️ {estadio or 'Estadio abierto'}"]
     if temp is not None:
+        t_val = _safe_float(temp, 60.0)
         partes.append(f"{temp}°F")
-        if float(temp) <= 34:
+        if t_val <= 34:
             penal += 2.2
-        elif float(temp) <= 44:
+        elif t_val <= 44:
             penal += 1.0
     if cond:
         partes.append(cond)
@@ -485,15 +532,15 @@ def extraer_clima_estadio(comp_data, summary_data, deporte):
 
 
 def adjuntar_lesiones_summary(summary_data, st_loc, st_vis, loc_abbr, vis_abbr):
-    if not summary_data:
+    if not isinstance(summary_data, dict):
         return
-    for inj_team in summary_data.get("injuries", []):
-        abbr = inj_team.get("team", {}).get("abbreviation", "")
+    for inj_team in summary_data.get("injuries") or []:
+        abbr = (inj_team.get("team") or {}).get("abbreviation", "")
         bajas = []
-        for item in inj_team.get("injuries", []):
+        for item in inj_team.get("injuries") or []:
             status = (item.get("status") or "").lower()
             if "out" in status or "doubtful" in status or "ir" in status:
-                ath = item.get("athlete", {}).get("displayName", "")
+                ath = (item.get("athlete") or {}).get("displayName", "")
                 if ath:
                     bajas.append(ath)
         if abbr == loc_abbr:
@@ -504,25 +551,26 @@ def adjuntar_lesiones_summary(summary_data, st_loc, st_vis, loc_abbr, vis_abbr):
 
 def mapear_atletas_summary(summary_data):
     mapa = {}
-    if not summary_data:
+    if not isinstance(summary_data, dict):
         return mapa
-    for block in summary_data.get("leaders", []):
-        abbr = block.get("team", {}).get("abbreviation", "")
-        for cat in block.get("leaders", []):
-            for entry in cat.get("leaders", []):
-                ath = entry.get("athlete", {})
-                aid = str(ath.get("id", ""))
-                name = ath.get("displayName", "")
+    for block in summary_data.get("leaders") or []:
+        abbr = (block.get("team") or {}).get("abbreviation", "")
+        for cat in block.get("leaders") or []:
+            for entry in cat.get("leaders") or []:
+                ath = entry.get("athlete") or {}
+                aid = str(ath.get("id") or "")
+                name = ath.get("displayName") or ""
                 if aid and name:
                     mapa[norm_name(name)] = {"id": aid, "nombre": name, "equipo": abbr}
 
-    for team_box in summary_data.get("boxscore", {}).get("players", []):
-        abbr = team_box.get("team", {}).get("abbreviation", "")
-        for st in team_box.get("statistics", []):
-            for ath_row in st.get("athletes", []):
-                ath = ath_row.get("athlete", {})
-                aid = str(ath.get("id", ""))
-                name = ath.get("displayName", "")
+    boxscore = summary_data.get("boxscore") or {}
+    for team_box in boxscore.get("players") or []:
+        abbr = (team_box.get("team") or {}).get("abbreviation", "")
+        for st in team_box.get("statistics") or []:
+            for ath_row in st.get("athletes") or []:
+                ath = ath_row.get("athlete") or {}
+                aid = str(ath.get("id") or "")
+                name = ath.get("displayName") or ""
                 if aid and name:
                     mapa[norm_name(name)] = {"id": aid, "nombre": name, "equipo": abbr}
     return mapa
@@ -535,12 +583,12 @@ def obtener_gamelog_jugador(sport, league, athlete_id, market_key, cache_logs):
 
     url = f"https://site.web.api.espn.com/apis/common/v3/sports/{sport}/{league}/athletes/{athlete_id}/gamelog"
     data = fetch_json(url)
-    time.sleep(0.18)
+    time.sleep(0.16)
 
     juegos = []
-    if data and isinstance(data, dict):
-        events_meta = data.get("events", {})
-        labels = [str(l).upper() for l in data.get("labels", [])]
+    if isinstance(data, dict):
+        events_meta = data.get("events") or {}
+        labels = [str(l).upper() for l in (data.get("labels") or [])]
 
         def _find_idx(cands, fallback):
             for c in cands:
@@ -548,11 +596,11 @@ def obtener_gamelog_jugador(sport, league, athlete_id, market_key, cache_logs):
                     return labels.index(c)
             return fallback
 
-        for st in data.get("seasonTypes", []):
-            for cat in st.get("categories", []):
-                for ev in cat.get("events", []):
-                    eid = str(ev.get("eventId", ""))
-                    stats = ev.get("stats", [])
+        for st in data.get("seasonTypes") or []:
+            for cat in st.get("categories") or []:
+                for ev in cat.get("events") or []:
+                    eid = str(ev.get("eventId") or "")
+                    stats = ev.get("stats") or []
                     if not stats:
                         continue
                     try:
@@ -587,15 +635,14 @@ def obtener_gamelog_jugador(sport, league, athlete_id, market_key, cache_logs):
                             else:
                                 val = float(str(stats[i_s]))
                         else:
-                            # NFL: intentar buscar índice dinámico o principal
                             idx_nfl = _find_idx(
                                 ["YDS", "REC"] if "rec" in market_key else ["YDS", "TD"],
                                 1,
                             )
                             val = float(str(stats[idx_nfl]).split("/")[0])
 
-                        meta = events_meta.get(eid, {})
-                        opp = meta.get("opponent", {}).get("abbreviation", "RIV")
+                        meta = events_meta.get(eid) or {}
+                        opp = (meta.get("opponent") or {}).get("abbreviation", "RIV")
                         fecha = (meta.get("gameDate") or "")[:10]
                         juegos.append({"fecha": fecha, "rival": opp, "valor": round(val, 1)})
                     except Exception:
@@ -611,7 +658,6 @@ def construir_props_combinados(summary_data, partido_obj, api_props_raw, cache_l
     sport, league = sport_map[dep]
     atletas_map = mapear_atletas_summary(summary_data)
 
-    # 1. Priorizar líneas y momios reales de The Odds API si están disponibles
     if api_props_raw:
         for item in api_props_raw[:16]:
             mkey = item["market_key"]
@@ -623,7 +669,7 @@ def construir_props_combinados(summary_data, partido_obj, api_props_raw, cache_l
 
             historial = obtener_gamelog_jugador(sport, league, aid, mkey, cache_logs) if aid else []
             valores = [h["valor"] for h in historial]
-            linea = float(item["linea"])
+            linea = _safe_float(item.get("linea"), 10.5)
 
             if not valores:
                 valores = [round(max(0.0, linea + d), 1) for d in [1.5, -1.0, 2.0, -0.5, 1.0, 0.5, -1.5, 2.5, -0.5, 1.0]]
@@ -655,25 +701,24 @@ def construir_props_combinados(summary_data, partido_obj, api_props_raw, cache_l
             }
             evaluar_player_prop(prop, dep, dist)
             prop["razonamiento"] = (
-                f"Línea real {item.get('fuente', 'Bookmaker')}: {prop['pick']} {linea} ({prop['momio']:+d}). "
+                f"Línea real {item.get('fuente', 'Bookmaker')}: {prop['pick']} {linea} ({fmt_momio(prop['momio'])}). "
                 f"Proyección modelo: {prop['proyeccion']} (Prom. L5: {prop['promedio_l5']}, L20: {prop['promedio_l20']})."
             )
             props.append(prop)
         if props:
             return props
 
-    # 2. Respaldo con líderes reales de ESPN cuando aún no salen props en The Odds API
-    if not summary_data:
+    if not isinstance(summary_data, dict):
         return props
 
     vistos = set()
-    for block in summary_data.get("leaders", []):
-        team_abbr = block.get("team", {}).get("abbreviation", "")
-        for cat in block.get("leaders", [])[:3]:
-            for entry in cat.get("leaders", [])[:2]:
-                ath = entry.get("athlete", {})
-                aid = str(ath.get("id", ""))
-                nombre = ath.get("displayName", "")
+    for block in summary_data.get("leaders") or []:
+        team_abbr = (block.get("team") or {}).get("abbreviation", "")
+        for cat in (block.get("leaders") or [])[:3]:
+            for entry in (cat.get("leaders") or [])[:2]:
+                ath = entry.get("athlete") or {}
+                aid = str(ath.get("id") or "")
+                nombre = ath.get("displayName") or ""
                 if not aid or not nombre or aid in vistos:
                     continue
                 vistos.add(aid)
@@ -694,10 +739,7 @@ def construir_props_combinados(summary_data, partido_obj, api_props_raw, cache_l
                 historial = obtener_gamelog_jugador(sport, league, aid, mkey, cache_logs)
                 valores = [h["valor"] for h in historial]
                 if not valores:
-                    try:
-                        val_base = float(str(entry.get("value", 12.0)))
-                    except ValueError:
-                        val_base = 12.0
+                    val_base = _safe_float(entry.get("value"), 12.0)
                     valores = [round(max(0.0, val_base + d), 1) for d in [1.5, -1.0, 2.0, -0.5, 1.0, 0.5, -1.5, 2.5, -0.5, 1.0]]
                     historial = [{"fecha": f"J-{i+1}", "rival": "RIV", "valor": v} for i, v in enumerate(valores)]
 
@@ -760,12 +802,12 @@ def ejecutar_actualizacion():
             ymd = fecha_dt.strftime("%Y%m%d")
             url = f"https://site.api.espn.com/apis/site/v2/sports/{sport}/{league}/scoreboard?dates={ymd}"
             sb = fetch_json(url)
-            if not sb:
+            if not isinstance(sb, dict):
                 continue
 
-            for ev in sb.get("events", []):
-                ev_id = str(ev.get("id", ""))
-                ev_date_str = ev.get("date", "")
+            for ev in sb.get("events") or []:
+                ev_id = str(ev.get("id") or "")
+                ev_date_str = ev.get("date") or ""
                 dt_mst = None
                 try:
                     dt_utc = datetime.fromisoformat(ev_date_str.replace("Z", "+00:00"))
@@ -776,22 +818,22 @@ def ejecutar_actualizacion():
                     hora_mst = "Por definir"
                     fecha_mst = fecha_dt.strftime("%Y-%m-%d")
 
-                comp = (ev.get("competitions") or [{}])[0]
-                competitors = comp.get("competitors", [])
+                comp = ((ev.get("competitions") or [{}])[0]) or {}
+                competitors = comp.get("competitors") or []
                 home_c = next((c for c in competitors if c.get("homeAway") == "home"), None)
                 away_c = next((c for c in competitors if c.get("homeAway") == "away"), None)
                 if not home_c or not away_c:
                     continue
 
-                home_team = home_c.get("team", {})
-                away_team = away_c.get("team", {})
+                home_team = home_c.get("team") or {}
+                away_team = away_c.get("team") or {}
                 local_name = home_team.get("displayName", "Local")
                 visit_name = away_team.get("displayName", "Visitante")
                 loc_abbr = home_team.get("abbreviation", "LOC")
                 vis_abbr = away_team.get("abbreviation", "VIS")
 
-                rec_loc = (home_c.get("records") or [{}])[0].get("summary", "0-0")
-                rec_vis = (away_c.get("records") or [{}])[0].get("summary", "0-0")
+                rec_loc = ((home_c.get("records") or [{}])[0] or {}).get("summary", "0-0")
+                rec_vis = ((away_c.get("records") or [{}])[0] or {}).get("summary", "0-0")
 
                 st_loc = obtener_perfil_equipo_espn(sport, league, dep, home_team.get("id"), rec_loc, dt_mst, team_cache)
                 st_vis = obtener_perfil_equipo_espn(sport, league, dep, away_team.get("id"), rec_vis, dt_mst, team_cache)
@@ -800,11 +842,11 @@ def ejecutar_actualizacion():
                 summary = fetch_json(
                     f"https://site.api.espn.com/apis/site/v2/sports/{sport}/{league}/summary?event={ev_id}"
                 )
-                time.sleep(0.20)
+                time.sleep(0.18)
                 adjuntar_lesiones_summary(summary, st_loc, st_vis, loc_abbr, vis_abbr)
                 clima_info = extraer_clima_estadio(comp, summary, dep)
 
-                bk_odds = buscar_odds_partido(odds_reales.get(dep, []), local_name, visit_name)
+                bk_odds = buscar_odds_partido(odds_reales.get(dep) or [], local_name, visit_name)
 
                 partido_obj = {
                     "id": f"{dep.lower()}_{ymd}_{vis_abbr}_{loc_abbr}",
@@ -813,7 +855,7 @@ def ejecutar_actualizacion():
                     "dia_label": dia_label,
                     "fecha_hermosillo": fecha_mst,
                     "hora_hermosillo": hora_mst,
-                    "estado": ev.get("status", {}).get("type", {}).get("shortDetail", "Programado"),
+                    "estado": ((ev.get("status") or {}).get("type") or {}).get("shortDetail", "Programado"),
                     "local": local_name,
                     "local_abbr": loc_abbr,
                     "local_logo": home_team.get("logo", ""),
@@ -840,7 +882,6 @@ def ejecutar_actualizacion():
                     partido_obj["linea_total"] = bk_odds.get("linea_total", round(sim["total_proyectado"] * 2) / 2)
                     partido_obj["fuente_momio"] = bk_odds.get("fuente", "Bookmaker")
 
-                    # Consultar props reales de The Odds API (prioriza partidos de Hoy y protege créditos)
                     odds_ev_id = bk_odds.get("event_id", "")
                     ckey = f"{sport_key}_{odds_ev_id}"
                     if odds_ev_id and (ckey in props_cache or (dia_label == "Hoy" and api_prop_calls < 12)):
@@ -891,4 +932,8 @@ def ejecutar_actualizacion():
 
 
 if __name__ == "__main__":
-    ejecutar_actualizacion()
+    try:
+        ejecutar_actualizacion()
+    except Exception:
+        traceback.print_exc()
+        raise
