@@ -1,27 +1,9 @@
-const CACHE_NAME = "proplab-v2";
-
-self.addEventListener("install", (event) => {
-  self.skipWaiting();
-});
-
-self.addEventListener("activate", (event) => {
-  event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
-    )
-  );
-  self.clients.claim();
-});
-
-self.addEventListener("fetch", (event) => {
-  if (event.request.method !== "GET") return;
-  event.respondWith(
-    fetch(event.request)
-      .then((response) => {
-        const clone = response.clone();
-        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
-        return response;
-      })
-      .catch(() => caches.match(event.request))
-  );
-});
+{
+  "name": "PropLab PRO",
+  "short_name": "PropLab",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#080e1a",
+  "theme_color": "#080e1a",
+  "icons": []
+}
