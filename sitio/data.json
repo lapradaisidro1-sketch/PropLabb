@@ -1,5 +1,5 @@
 {
-  "actualizado_hermosillo": "12/12/2026 08:50 AM MST",
+  "actualizado_hermosillo": "12/12/2026 09:54 AM MST",
   "zona_horaria": "America/Hermosillo (MST)",
   "odds_api_activa": true,
   "resumen": {
@@ -7,7 +7,7 @@
     "nba": 14,
     "nhl": 17,
     "nfl": 13,
-    "total_picks": 86,
+    "total_picks": 88,
     "total_props": 255
   },
   "partidos": [
@@ -4495,18 +4495,18 @@
       "prom_permitidos_visitante": 3.01,
       "bajas": [
         {
+          "nombre": "Kaiden Guhle",
+          "equipo_abbr": "MTL",
+          "lado": "visitante",
+          "estado": "Injured Reserve",
+          "detalle": "Upper Body"
+        },
+        {
           "nombre": "Ivan Demidov",
           "equipo_abbr": "MTL",
           "lado": "visitante",
           "estado": "Out",
           "detalle": "Undisclosed"
-        },
-        {
-          "nombre": "Kaiden Guhle",
-          "equipo_abbr": "MTL",
-          "lado": "visitante",
-          "estado": "Out",
-          "detalle": "Upper Body"
         },
         {
           "nombre": "Alexandre Texier",
@@ -4523,35 +4523,35 @@
           "detalle": "Illness"
         },
         {
-          "nombre": "Zack Bolduc",
+          "nombre": "Chris Kreider",
           "equipo_abbr": "MTL",
           "lado": "visitante",
           "estado": "Injured Reserve",
-          "detalle": "Undisclosed"
+          "detalle": "Lower Body"
         }
       ],
       "fuente_momio": "Línea Modelo",
       "linea_total": 6.1,
       "odds_over": -110,
       "odds_under": -110,
-      "ml_local": -175,
-      "ml_visitante": 175,
-      "spread_local": -0.8,
+      "ml_local": -136,
+      "ml_visitante": 136,
+      "spread_local": -0.4,
       "spread_odds_local": -110,
       "spread_odds_visitante": -110,
       "simulacion": {
         "simulaciones": 10000,
         "marcador_local": 3.3,
-        "marcador_visitante": 2.5,
-        "total_proyectado": 5.8,
-        "prob_local": 63.6,
-        "prob_visitante": 36.4,
-        "prob_over": 39.6,
-        "prob_under": 60.4,
-        "prob_cover_local": 63.6,
-        "prob_cover_visitante": 36.4,
+        "marcador_visitante": 2.9,
+        "total_proyectado": 6.2,
+        "prob_local": 57.6,
+        "prob_visitante": 42.4,
+        "prob_over": 44.2,
+        "prob_under": 55.8,
+        "prob_cover_local": 57.6,
+        "prob_cover_visitante": 42.4,
         "ajuste_local": 0.0,
-        "ajuste_visitante": -0.56,
+        "ajuste_visitante": -0.28,
         "bajas_relevantes": [
           {
             "nombre": "Ivan Demidov",
@@ -4559,19 +4559,12 @@
             "lado": "visitante",
             "estado": "Out",
             "detalle": "Undisclosed"
-          },
-          {
-            "nombre": "Kaiden Guhle",
-            "equipo_abbr": "MTL",
-            "lado": "visitante",
-            "estado": "Out",
-            "detalle": "Upper Body"
           }
         ],
         "analisis": {
-          "por_que_ganador": "Columbus Blue Jackets se impone en el 63.6% de las 10,000 simulaciones Monte Carlo con un margen proyectado de 0.8 goles. En rendimiento de temporada (Columbus Blue Jackets 14-14-1 vs Montreal Canadiens 15-12-6), Columbus Blue Jackets promedia 3.0 goles a favor y permite 3.0, mientras Montreal Canadiens anota 3.1 y recibe 3.0. Además, Columbus Blue Jackets capitaliza la ventaja de localía en el modelo.",
-          "por_que_marcador": "Marcador proyectado: Columbus Blue Jackets 3 - 2 Montreal Canadiens (Total estimado: 5.8 goles frente a la línea de 6.1, diferencia de -0.3 hacia BAJAS (Under)). El cruce apunta a un duelo cerrado de porterías al cruzar la eficiencia ofensiva y defensiva de ambos equipos.",
-          "impacto_bajas": "Reporte médico activo: Ivan Demidov (MTL - Out), Kaiden Guhle (MTL - Out). El modelo aplicó un ajuste neto de +0.0 goles a Columbus Blue Jackets y -0.6 goles a Montreal Canadiens, redistribuyendo el uso ofensivo y minutos hacia los titulares sanos."
+          "por_que_ganador": "Columbus Blue Jackets se impone en el 57.6% de las 10,000 simulaciones Monte Carlo con un margen proyectado de 0.4 goles. En rendimiento de temporada (Columbus Blue Jackets 14-14-1 vs Montreal Canadiens 15-12-6), Columbus Blue Jackets promedia 3.0 goles a favor y permite 3.0, mientras Montreal Canadiens anota 3.1 y recibe 3.0. Además, Columbus Blue Jackets capitaliza la ventaja de localía en el modelo.",
+          "por_que_marcador": "Marcador proyectado: Columbus Blue Jackets 3 - 3 Montreal Canadiens (Total estimado: 6.2 goles frente a la línea de 6.1, diferencia de +0.1 hacia ALTAS (Over)). El cruce apunta a un alto volumen de tiros a puerta y transiciones al cruzar la eficiencia ofensiva y defensiva de ambos equipos.",
+          "impacto_bajas": "Reporte médico activo: Ivan Demidov (MTL - Out). El modelo aplicó un ajuste neto de +0.0 goles a Columbus Blue Jackets y -0.3 goles a Montreal Canadiens, redistribuyendo el uso ofensivo y minutos hacia los titulares sanos."
         }
       },
       "picks": [
@@ -4583,15 +4576,15 @@
           "fecha_hermosillo": "2026-12-12",
           "hora_hermosillo": "11:00 AM",
           "tipo": "Hándicap / Spread",
-          "seleccion": "Columbus Blue Jackets (-0.8)",
+          "seleccion": "Columbus Blue Jackets (-0.4)",
           "momio": -110,
           "fuente_momio": "Línea Modelo",
-          "prob_modelo": 63.6,
+          "prob_modelo": 57.6,
           "prob_implicita": 52.4,
-          "ev_pct": 21.4,
-          "kelly_pct": 5.0,
-          "confianza": "ÉLITE",
-          "razonamiento": "Columbus Blue Jackets se impone en el 63.6% de las 10,000 simulaciones Monte Carlo con un margen proyectado de 0.8 goles. En rendimiento de temporada (Columbus Blue Jackets 14-14-1 vs Montreal Canadiens 15-12-6), Columbus Blue Jackets promedia 3.0 goles a favor y permite 3.0, mientras Montreal Canadiens anota 3.1 y recibe 3.0. Además, Columbus Blue Jackets capitaliza la ventaja de localía en el modelo. Reporte médico activo: Ivan Demidov (MTL - Out), Kaiden Guhle (MTL - Out). El modelo aplicó un ajuste neto de +0.0 goles a Columbus Blue Jackets y -0.6 goles a Montreal Canadiens, redistribuyendo el uso ofensivo y minutos hacia los titulares sanos."
+          "ev_pct": 10.0,
+          "kelly_pct": 2.74,
+          "confianza": "ALTA",
+          "razonamiento": "Columbus Blue Jackets se impone en el 57.6% de las 10,000 simulaciones Monte Carlo con un margen proyectado de 0.4 goles. En rendimiento de temporada (Columbus Blue Jackets 14-14-1 vs Montreal Canadiens 15-12-6), Columbus Blue Jackets promedia 3.0 goles a favor y permite 3.0, mientras Montreal Canadiens anota 3.1 y recibe 3.0. Además, Columbus Blue Jackets capitaliza la ventaja de localía en el modelo. Reporte médico activo: Ivan Demidov (MTL - Out). El modelo aplicó un ajuste neto de +0.0 goles a Columbus Blue Jackets y -0.3 goles a Montreal Canadiens, redistribuyendo el uso ofensivo y minutos hacia los titulares sanos."
         },
         {
           "id": "nhl_401892910_tot_un",
@@ -4604,12 +4597,30 @@
           "seleccion": "Bajas (Under) 6.1",
           "momio": -110,
           "fuente_momio": "Línea Modelo",
-          "prob_modelo": 60.4,
+          "prob_modelo": 55.8,
           "prob_implicita": 52.4,
-          "ev_pct": 15.3,
-          "kelly_pct": 4.21,
-          "confianza": "ALTA",
-          "razonamiento": "Marcador proyectado: Columbus Blue Jackets 3 - 2 Montreal Canadiens (Total estimado: 5.8 goles frente a la línea de 6.1, diferencia de -0.3 hacia BAJAS (Under)). El cruce apunta a un duelo cerrado de porterías al cruzar la eficiencia ofensiva y defensiva de ambos equipos."
+          "ev_pct": 6.5,
+          "kelly_pct": 1.8,
+          "confianza": "VALOR",
+          "razonamiento": "Marcador proyectado: Columbus Blue Jackets 3 - 3 Montreal Canadiens (Total estimado: 6.2 goles frente a la línea de 6.1, diferencia de +0.1 hacia ALTAS (Over)). El cruce apunta a un alto volumen de tiros a puerta y transiciones al cruzar la eficiencia ofensiva y defensiva de ambos equipos."
+        },
+        {
+          "id": "nhl_401892910_ml_v",
+          "partido_id": "nhl_401892910",
+          "deporte": "NHL",
+          "partido": "Montreal Canadiens @ Columbus Blue Jackets",
+          "fecha_hermosillo": "2026-12-12",
+          "hora_hermosillo": "11:00 AM",
+          "tipo": "Moneyline",
+          "seleccion": "Montreal Canadiens a Ganar",
+          "momio": 136,
+          "fuente_momio": "Línea Modelo",
+          "prob_modelo": 42.4,
+          "prob_implicita": 42.4,
+          "ev_pct": 0.1,
+          "kelly_pct": 0.01,
+          "confianza": "VALOR",
+          "razonamiento": "Columbus Blue Jackets se impone en el 57.6% de las 10,000 simulaciones Monte Carlo con un margen proyectado de 0.4 goles. En rendimiento de temporada (Columbus Blue Jackets 14-14-1 vs Montreal Canadiens 15-12-6), Columbus Blue Jackets promedia 3.0 goles a favor y permite 3.0, mientras Montreal Canadiens anota 3.1 y recibe 3.0. Además, Columbus Blue Jackets capitaliza la ventaja de localía en el modelo."
         }
       ],
       "player_props": [
@@ -4829,13 +4840,6 @@
           "lado": "visitante",
           "estado": "Injured Reserve",
           "detalle": "Lower Body"
-        },
-        {
-          "nombre": "Ryan Graves",
-          "equipo_abbr": "PIT",
-          "lado": "visitante",
-          "estado": "Injured Reserve",
-          "detalle": "Knee"
         }
       ],
       "fuente_momio": "Línea Modelo",
@@ -5125,13 +5129,6 @@
           "lado": "visitante",
           "estado": "Injured Reserve",
           "detalle": "Lower Body"
-        },
-        {
-          "nombre": "Nick Bjugstad",
-          "equipo_abbr": "WPG",
-          "lado": "visitante",
-          "estado": "Injured Reserve",
-          "detalle": "Pectoral"
         }
       ],
       "fuente_momio": "Línea Modelo",
@@ -5418,13 +5415,6 @@
           "detalle": "Undisclosed"
         },
         {
-          "nombre": "Matt Grzelcyk",
-          "equipo_abbr": "BUF",
-          "lado": "local",
-          "estado": "Injured Reserve",
-          "detalle": "Lower Body"
-        },
-        {
           "nombre": "Troy Terry",
           "equipo_abbr": "ANA",
           "lado": "visitante",
@@ -5709,13 +5699,6 @@
           "detalle": "Lower Body"
         },
         {
-          "nombre": "Miles Wood",
-          "equipo_abbr": "TOR",
-          "lado": "local",
-          "estado": "Injured Reserve",
-          "detalle": "Undisclosed"
-        },
-        {
           "nombre": "Marshall Rifai",
           "equipo_abbr": "TOR",
           "lado": "local",
@@ -5723,11 +5706,18 @@
           "detalle": "Lower Body"
         },
         {
-          "nombre": "Max Domi",
+          "nombre": "Cade Webber",
           "equipo_abbr": "TOR",
           "lado": "local",
           "estado": "Injured Reserve",
-          "detalle": "Back"
+          "detalle": "Elbow"
+        },
+        {
+          "nombre": "Elvis Merzlikins",
+          "equipo_abbr": "TOR",
+          "lado": "local",
+          "estado": "Injured Reserve",
+          "detalle": "Shoulder"
         },
         {
           "nombre": "Tomas Hertl",
@@ -6252,7 +6242,7 @@
           "nombre": "Garnet Hathaway",
           "equipo_abbr": "FLA",
           "lado": "visitante",
-          "estado": "Out",
+          "estado": "Day-To-Day",
           "detalle": "Lower Body"
         },
         {
@@ -6261,37 +6251,30 @@
           "lado": "visitante",
           "estado": "Day-To-Day",
           "detalle": "Undisclosed"
-        },
-        {
-          "nombre": "Jonah Gadjovich",
-          "equipo_abbr": "FLA",
-          "lado": "visitante",
-          "estado": "Injured Reserve",
-          "detalle": "Neck"
         }
       ],
       "fuente_momio": "Línea Modelo",
       "linea_total": 6.1,
       "odds_over": -110,
       "odds_under": -110,
-      "ml_local": -104,
-      "ml_visitante": 104,
-      "spread_local": -0.1,
+      "ml_local": 120,
+      "ml_visitante": -120,
+      "spread_local": 0.3,
       "spread_odds_local": -110,
       "spread_odds_visitante": -110,
       "simulacion": {
         "simulaciones": 10000,
         "marcador_local": 3.0,
-        "marcador_visitante": 2.9,
-        "total_proyectado": 5.9,
-        "prob_local": 51.0,
-        "prob_visitante": 49.0,
-        "prob_over": 40.0,
-        "prob_under": 60.0,
-        "prob_cover_local": 51.0,
-        "prob_cover_visitante": 49.0,
+        "marcador_visitante": 3.3,
+        "total_proyectado": 6.3,
+        "prob_local": 45.4,
+        "prob_visitante": 54.6,
+        "prob_over": 44.4,
+        "prob_under": 55.6,
+        "prob_cover_local": 45.4,
+        "prob_cover_visitante": 54.6,
         "ajuste_local": -0.28,
-        "ajuste_visitante": -0.28,
+        "ajuste_visitante": 0.0,
         "bajas_relevantes": [
           {
             "nombre": "Michael Rasmussen",
@@ -6299,19 +6282,12 @@
             "lado": "local",
             "estado": "Out",
             "detalle": "Lower Body"
-          },
-          {
-            "nombre": "Garnet Hathaway",
-            "equipo_abbr": "FLA",
-            "lado": "visitante",
-            "estado": "Out",
-            "detalle": "Lower Body"
           }
         ],
         "analisis": {
-          "por_que_ganador": "Detroit Red Wings se impone en el 51.0% de las 10,000 simulaciones Monte Carlo con un margen proyectado de 0.1 goles. En rendimiento de temporada (Detroit Red Wings 10-17-4 vs Florida Panthers 19-10-3), Detroit Red Wings promedia 3.0 goles a favor y permite 3.1, mientras Florida Panthers anota 3.2 y recibe 2.9. Además, Detroit Red Wings capitaliza la ventaja de localía en el modelo.",
-          "por_que_marcador": "Marcador proyectado: Detroit Red Wings 3 - 3 Florida Panthers (Total estimado: 5.9 goles frente a la línea de 6.1, diferencia de -0.2 hacia BAJAS (Under)). El cruce apunta a un duelo cerrado de porterías al cruzar la eficiencia ofensiva y defensiva de ambos equipos.",
-          "impacto_bajas": "Reporte médico activo: Michael Rasmussen (DET - Out), Garnet Hathaway (FLA - Out). El modelo aplicó un ajuste neto de -0.3 goles a Detroit Red Wings y -0.3 goles a Florida Panthers, redistribuyendo el uso ofensivo y minutos hacia los titulares sanos."
+          "por_que_ganador": "Florida Panthers se impone en el 54.6% de las 10,000 simulaciones Monte Carlo con un margen proyectado de 0.3 goles. En rendimiento de temporada (Detroit Red Wings 10-17-4 vs Florida Panthers 19-10-3), Detroit Red Wings promedia 3.0 goles a favor y permite 3.1, mientras Florida Panthers anota 3.2 y recibe 2.9.",
+          "por_que_marcador": "Marcador proyectado: Detroit Red Wings 3 - 3 Florida Panthers (Total estimado: 6.3 goles frente a la línea de 6.1, diferencia de +0.2 hacia ALTAS (Over)). El cruce apunta a un alto volumen de tiros a puerta y transiciones al cruzar la eficiencia ofensiva y defensiva de ambos equipos.",
+          "impacto_bajas": "Reporte médico activo: Michael Rasmussen (DET - Out). El modelo aplicó un ajuste neto de -0.3 goles a Detroit Red Wings y +0.0 goles a Florida Panthers, redistribuyendo el uso ofensivo y minutos hacia los titulares sanos."
         }
       },
       "picks": [
@@ -6326,30 +6302,48 @@
           "seleccion": "Bajas (Under) 6.1",
           "momio": -110,
           "fuente_momio": "Línea Modelo",
-          "prob_modelo": 60.0,
+          "prob_modelo": 55.6,
           "prob_implicita": 52.4,
-          "ev_pct": 14.5,
-          "kelly_pct": 4.0,
-          "confianza": "ALTA",
-          "razonamiento": "Marcador proyectado: Detroit Red Wings 3 - 3 Florida Panthers (Total estimado: 5.9 goles frente a la línea de 6.1, diferencia de -0.2 hacia BAJAS (Under)). El cruce apunta a un duelo cerrado de porterías al cruzar la eficiencia ofensiva y defensiva de ambos equipos."
+          "ev_pct": 6.1,
+          "kelly_pct": 1.69,
+          "confianza": "VALOR",
+          "razonamiento": "Marcador proyectado: Detroit Red Wings 3 - 3 Florida Panthers (Total estimado: 6.3 goles frente a la línea de 6.1, diferencia de +0.2 hacia ALTAS (Over)). El cruce apunta a un alto volumen de tiros a puerta y transiciones al cruzar la eficiencia ofensiva y defensiva de ambos equipos."
         },
         {
-          "id": "nhl_401892916_ml_l",
+          "id": "nhl_401892916_sp_v",
+          "partido_id": "nhl_401892916",
+          "deporte": "NHL",
+          "partido": "Florida Panthers @ Detroit Red Wings",
+          "fecha_hermosillo": "2026-12-12",
+          "hora_hermosillo": "5:00 PM",
+          "tipo": "Hándicap / Spread",
+          "seleccion": "Florida Panthers (-0.3)",
+          "momio": -110,
+          "fuente_momio": "Línea Modelo",
+          "prob_modelo": 54.6,
+          "prob_implicita": 52.4,
+          "ev_pct": 4.2,
+          "kelly_pct": 1.17,
+          "confianza": "VALOR",
+          "razonamiento": "Florida Panthers se impone en el 54.6% de las 10,000 simulaciones Monte Carlo con un margen proyectado de 0.3 goles. En rendimiento de temporada (Detroit Red Wings 10-17-4 vs Florida Panthers 19-10-3), Detroit Red Wings promedia 3.0 goles a favor y permite 3.1, mientras Florida Panthers anota 3.2 y recibe 2.9. Reporte médico activo: Michael Rasmussen (DET - Out). El modelo aplicó un ajuste neto de -0.3 goles a Detroit Red Wings y +0.0 goles a Florida Panthers, redistribuyendo el uso ofensivo y minutos hacia los titulares sanos."
+        },
+        {
+          "id": "nhl_401892916_ml_v",
           "partido_id": "nhl_401892916",
           "deporte": "NHL",
           "partido": "Florida Panthers @ Detroit Red Wings",
           "fecha_hermosillo": "2026-12-12",
           "hora_hermosillo": "5:00 PM",
           "tipo": "Moneyline",
-          "seleccion": "Detroit Red Wings a Ganar",
-          "momio": -104,
+          "seleccion": "Florida Panthers a Ganar",
+          "momio": -120,
           "fuente_momio": "Línea Modelo",
-          "prob_modelo": 51.0,
-          "prob_implicita": 51.0,
-          "ev_pct": 0.0,
-          "kelly_pct": 0.01,
+          "prob_modelo": 54.6,
+          "prob_implicita": 54.5,
+          "ev_pct": 0.1,
+          "kelly_pct": 0.03,
           "confianza": "VALOR",
-          "razonamiento": "Detroit Red Wings se impone en el 51.0% de las 10,000 simulaciones Monte Carlo con un margen proyectado de 0.1 goles. En rendimiento de temporada (Detroit Red Wings 10-17-4 vs Florida Panthers 19-10-3), Detroit Red Wings promedia 3.0 goles a favor y permite 3.1, mientras Florida Panthers anota 3.2 y recibe 2.9. Además, Detroit Red Wings capitaliza la ventaja de localía en el modelo."
+          "razonamiento": "Florida Panthers se impone en el 54.6% de las 10,000 simulaciones Monte Carlo con un margen proyectado de 0.3 goles. En rendimiento de temporada (Detroit Red Wings 10-17-4 vs Florida Panthers 19-10-3), Detroit Red Wings promedia 3.0 goles a favor y permite 3.1, mientras Florida Panthers anota 3.2 y recibe 2.9."
         }
       ],
       "player_props": [
@@ -6377,75 +6371,6 @@
           "razonamiento": "Lucas Raymond supera la línea de 11.5 goles en nuestras simulaciones (proyección: 13.4 | promedio L5: 13.2 | acierto L10: 64%). Enfrenta a una defensa rival permisiva (#23 de la liga en goles), generando un valor esperado de +31.2%. Además, absorbe mayor uso ofensivo por la baja de Michael Rasmussen."
         },
         {
-          "id": "nhl_401892916_prop_4",
-          "partido_id": "nhl_401892916",
-          "deporte": "NHL",
-          "partido": "FLA @ DET",
-          "jugador": "Brady Tkachuk",
-          "equipo": "FLA",
-          "mercado": "Goles",
-          "linea": 16.0,
-          "proyeccion": 18.0,
-          "promedio_l5": 15.5,
-          "hit_rate_l10": 61,
-          "rank_defensa_rival": 26,
-          "pick": "OVER",
-          "momio": 100,
-          "fuente_momio": "Línea Modelo / ESPN",
-          "prob_modelo": 64.0,
-          "ev_pct": 28.0,
-          "kelly_pct": 5.0,
-          "confianza": "ÉLITE",
-          "boost_por_baja": "Garnet Hathaway",
-          "razonamiento": "Brady Tkachuk supera la línea de 16.0 goles en nuestras simulaciones (proyección: 18.0 | promedio L5: 15.5 | acierto L10: 61%). Enfrenta a una defensa rival permisiva (#26 de la liga en goles), generando un valor esperado de +28.0%. Además, absorbe mayor uso ofensivo por la baja de Garnet Hathaway."
-        },
-        {
-          "id": "nhl_401892916_prop_5",
-          "partido_id": "nhl_401892916",
-          "deporte": "NHL",
-          "partido": "FLA @ DET",
-          "jugador": "Matthew Tkachuk",
-          "equipo": "FLA",
-          "mercado": "Asistencias",
-          "linea": 31.0,
-          "proyeccion": 34.3,
-          "promedio_l5": 33.0,
-          "hit_rate_l10": 69,
-          "rank_defensa_rival": 13,
-          "pick": "OVER",
-          "momio": -110,
-          "fuente_momio": "Línea Modelo / ESPN",
-          "prob_modelo": 62.5,
-          "ev_pct": 19.3,
-          "kelly_pct": 5.0,
-          "confianza": "ÉLITE",
-          "boost_por_baja": "Garnet Hathaway",
-          "razonamiento": "Matthew Tkachuk supera la línea de 31.0 asistencias en nuestras simulaciones (proyección: 34.3 | promedio L5: 33.0 | acierto L10: 69%). Enfrenta a una rival ubicado #13 defendiendo esta estadística, generando un valor esperado de +19.3%. Además, absorbe mayor uso ofensivo por la baja de Garnet Hathaway."
-        },
-        {
-          "id": "nhl_401892916_prop_6",
-          "partido_id": "nhl_401892916",
-          "deporte": "NHL",
-          "partido": "FLA @ DET",
-          "jugador": "Matthew Tkachuk",
-          "equipo": "FLA",
-          "mercado": "Puntos",
-          "linea": 40.5,
-          "proyeccion": 43.9,
-          "promedio_l5": 39.6,
-          "hit_rate_l10": 65,
-          "rank_defensa_rival": 16,
-          "pick": "OVER",
-          "momio": -105,
-          "fuente_momio": "Línea Modelo / ESPN",
-          "prob_modelo": 60.7,
-          "ev_pct": 18.5,
-          "kelly_pct": 4.87,
-          "confianza": "ALTA",
-          "boost_por_baja": "Garnet Hathaway",
-          "razonamiento": "Matthew Tkachuk supera la línea de 40.5 puntos en nuestras simulaciones (proyección: 43.9 | promedio L5: 39.6 | acierto L10: 65%). Enfrenta a una rival ubicado #16 defendiendo esta estadística, generando un valor esperado de +18.5%. Además, absorbe mayor uso ofensivo por la baja de Garnet Hathaway."
-        },
-        {
           "id": "nhl_401892916_prop_3",
           "partido_id": "nhl_401892916",
           "deporte": "NHL",
@@ -6467,6 +6392,75 @@
           "confianza": "ALTA",
           "boost_por_baja": "Michael Rasmussen",
           "razonamiento": "Lucas Raymond supera la línea de 30.0 puntos en nuestras simulaciones (proyección: 32.3 | promedio L5: 31.1 | acierto L10: 66%). Enfrenta a una rival ubicado #11 defendiendo esta estadística, generando un valor esperado de +17.4%. Además, absorbe mayor uso ofensivo por la baja de Michael Rasmussen."
+        },
+        {
+          "id": "nhl_401892916_prop_4",
+          "partido_id": "nhl_401892916",
+          "deporte": "NHL",
+          "partido": "FLA @ DET",
+          "jugador": "Brady Tkachuk",
+          "equipo": "FLA",
+          "mercado": "Goles",
+          "linea": 16.0,
+          "proyeccion": 16.7,
+          "promedio_l5": 15.5,
+          "hit_rate_l10": 54,
+          "rank_defensa_rival": 26,
+          "pick": "OVER",
+          "momio": 100,
+          "fuente_momio": "Línea Modelo / ESPN",
+          "prob_modelo": 57.5,
+          "ev_pct": 15.0,
+          "kelly_pct": 3.75,
+          "confianza": "ALTA",
+          "boost_por_baja": null,
+          "razonamiento": "Brady Tkachuk supera la línea de 16.0 goles en nuestras simulaciones (proyección: 16.7 | promedio L5: 15.5 | acierto L10: 54%). Enfrenta a una defensa rival permisiva (#26 de la liga en goles), generando un valor esperado de +15.0%."
+        },
+        {
+          "id": "nhl_401892916_prop_5",
+          "partido_id": "nhl_401892916",
+          "deporte": "NHL",
+          "partido": "FLA @ DET",
+          "jugador": "Matthew Tkachuk",
+          "equipo": "FLA",
+          "mercado": "Asistencias",
+          "linea": 31.0,
+          "proyeccion": 31.7,
+          "promedio_l5": 33.0,
+          "hit_rate_l10": 62,
+          "rank_defensa_rival": 13,
+          "pick": "OVER",
+          "momio": -110,
+          "fuente_momio": "Línea Modelo / ESPN",
+          "prob_modelo": 55.8,
+          "ev_pct": 6.5,
+          "kelly_pct": 1.8,
+          "confianza": "VALOR",
+          "boost_por_baja": null,
+          "razonamiento": "Matthew Tkachuk supera la línea de 31.0 asistencias en nuestras simulaciones (proyección: 31.7 | promedio L5: 33.0 | acierto L10: 62%). Enfrenta a una rival ubicado #13 defendiendo esta estadística, generando un valor esperado de +6.5%."
+        },
+        {
+          "id": "nhl_401892916_prop_6",
+          "partido_id": "nhl_401892916",
+          "deporte": "NHL",
+          "partido": "FLA @ DET",
+          "jugador": "Matthew Tkachuk",
+          "equipo": "FLA",
+          "mercado": "Puntos",
+          "linea": 40.5,
+          "proyeccion": 40.7,
+          "promedio_l5": 39.6,
+          "hit_rate_l10": 58,
+          "rank_defensa_rival": 16,
+          "pick": "OVER",
+          "momio": -105,
+          "fuente_momio": "Línea Modelo / ESPN",
+          "prob_modelo": 54.4,
+          "ev_pct": 6.2,
+          "kelly_pct": 1.63,
+          "confianza": "VALOR",
+          "boost_por_baja": null,
+          "razonamiento": "Matthew Tkachuk supera la línea de 40.5 puntos en nuestras simulaciones (proyección: 40.7 | promedio L5: 39.6 | acierto L10: 58%). Enfrenta a una rival ubicado #16 defendiendo esta estadística, generando un valor esperado de +6.2%."
         },
         {
           "id": "nhl_401892916_prop_2",
@@ -6830,13 +6824,6 @@
           "lado": "visitante",
           "estado": "Injured Reserve",
           "detalle": "Neck"
-        },
-        {
-          "nombre": "Torey Krug",
-          "equipo_abbr": "STL",
-          "lado": "visitante",
-          "estado": "Injured Reserve",
-          "detalle": "Ankle"
         }
       ],
       "fuente_momio": "Línea Modelo",
@@ -7665,13 +7652,6 @@
           "lado": "local",
           "estado": "Injured Reserve",
           "detalle": "Knee"
-        },
-        {
-          "nombre": "Jared McCann",
-          "equipo_abbr": "SEA",
-          "lado": "local",
-          "estado": "Injured Reserve",
-          "detalle": "Lower Body"
         }
       ],
       "fuente_momio": "Línea Modelo",
@@ -8223,18 +8203,18 @@
           "detalle": "Lower Body"
         },
         {
-          "nombre": "Oliver Bjorkstrand",
+          "nombre": "Alberts Smits",
           "equipo_abbr": "NYR",
           "lado": "local",
           "estado": "Injured Reserve",
           "detalle": "Upper Body"
         },
         {
-          "nombre": "Alberts Smits",
+          "nombre": "Aidan Thompson",
           "equipo_abbr": "NYR",
           "lado": "local",
           "estado": "Injured Reserve",
-          "detalle": "Upper Body"
+          "detalle": "Undisclosed"
         }
       ],
       "fuente_momio": "Línea Modelo",
@@ -8481,13 +8461,6 @@
           "detalle": "Lower Body"
         },
         {
-          "nombre": "Miles Wood",
-          "equipo_abbr": "TOR",
-          "lado": "local",
-          "estado": "Injured Reserve",
-          "detalle": "Undisclosed"
-        },
-        {
           "nombre": "Marshall Rifai",
           "equipo_abbr": "TOR",
           "lado": "local",
@@ -8495,11 +8468,18 @@
           "detalle": "Lower Body"
         },
         {
-          "nombre": "Max Domi",
+          "nombre": "Cade Webber",
           "equipo_abbr": "TOR",
           "lado": "local",
           "estado": "Injured Reserve",
-          "detalle": "Back"
+          "detalle": "Elbow"
+        },
+        {
+          "nombre": "Elvis Merzlikins",
+          "equipo_abbr": "TOR",
+          "lado": "local",
+          "estado": "Injured Reserve",
+          "detalle": "Shoulder"
         },
         {
           "nombre": "Troy Terry",
@@ -8791,13 +8771,6 @@
           "lado": "local",
           "estado": "Injured Reserve",
           "detalle": "Neck"
-        },
-        {
-          "nombre": "Torey Krug",
-          "equipo_abbr": "STL",
-          "lado": "local",
-          "estado": "Injured Reserve",
-          "detalle": "Ankle"
         },
         {
           "nombre": "Nikita Kucherov",
@@ -13737,24 +13710,6 @@
       "razonamiento": "Marcador proyectado: Miami Dolphins 17 - 23 Chicago Bears (Total estimado: 39.7 pts frente a la línea de 44.4, diferencia de -4.7 hacia BAJAS (Under)). El cruce apunta a un predominio defensivo y control de reloj al cruzar la eficiencia ofensiva y defensiva de ambos equipos."
     },
     {
-      "id": "nhl_401892910_sp_l",
-      "partido_id": "nhl_401892910",
-      "deporte": "NHL",
-      "partido": "Montreal Canadiens @ Columbus Blue Jackets",
-      "fecha_hermosillo": "2026-12-12",
-      "hora_hermosillo": "11:00 AM",
-      "tipo": "Hándicap / Spread",
-      "seleccion": "Columbus Blue Jackets (-0.8)",
-      "momio": -110,
-      "fuente_momio": "Línea Modelo",
-      "prob_modelo": 63.6,
-      "prob_implicita": 52.4,
-      "ev_pct": 21.4,
-      "kelly_pct": 5.0,
-      "confianza": "ÉLITE",
-      "razonamiento": "Columbus Blue Jackets se impone en el 63.6% de las 10,000 simulaciones Monte Carlo con un margen proyectado de 0.8 goles. En rendimiento de temporada (Columbus Blue Jackets 14-14-1 vs Montreal Canadiens 15-12-6), Columbus Blue Jackets promedia 3.0 goles a favor y permite 3.0, mientras Montreal Canadiens anota 3.1 y recibe 3.0. Además, Columbus Blue Jackets capitaliza la ventaja de localía en el modelo. Reporte médico activo: Ivan Demidov (MTL - Out), Kaiden Guhle (MTL - Out). El modelo aplicó un ajuste neto de +0.0 goles a Columbus Blue Jackets y -0.6 goles a Montreal Canadiens, redistribuyendo el uso ofensivo y minutos hacia los titulares sanos."
-    },
-    {
       "id": "nfl_401873110_tot_un",
       "partido_id": "nfl_401873110",
       "deporte": "NFL",
@@ -13863,42 +13818,6 @@
       "razonamiento": "Marcador proyectado: Seattle Seahawks 18 - 22 New York Giants (Total estimado: 40.8 pts frente a la línea de 44.4, diferencia de -3.6 hacia BAJAS (Under)). El cruce apunta a un predominio defensivo y control de reloj al cruzar la eficiencia ofensiva y defensiva de ambos equipos."
     },
     {
-      "id": "nhl_401892910_tot_un",
-      "partido_id": "nhl_401892910",
-      "deporte": "NHL",
-      "partido": "Montreal Canadiens @ Columbus Blue Jackets",
-      "fecha_hermosillo": "2026-12-12",
-      "hora_hermosillo": "11:00 AM",
-      "tipo": "Total (Altas/Bajas)",
-      "seleccion": "Bajas (Under) 6.1",
-      "momio": -110,
-      "fuente_momio": "Línea Modelo",
-      "prob_modelo": 60.4,
-      "prob_implicita": 52.4,
-      "ev_pct": 15.3,
-      "kelly_pct": 4.21,
-      "confianza": "ALTA",
-      "razonamiento": "Marcador proyectado: Columbus Blue Jackets 3 - 2 Montreal Canadiens (Total estimado: 5.8 goles frente a la línea de 6.1, diferencia de -0.3 hacia BAJAS (Under)). El cruce apunta a un duelo cerrado de porterías al cruzar la eficiencia ofensiva y defensiva de ambos equipos."
-    },
-    {
-      "id": "nhl_401892916_tot_un",
-      "partido_id": "nhl_401892916",
-      "deporte": "NHL",
-      "partido": "Florida Panthers @ Detroit Red Wings",
-      "fecha_hermosillo": "2026-12-12",
-      "hora_hermosillo": "5:00 PM",
-      "tipo": "Total (Altas/Bajas)",
-      "seleccion": "Bajas (Under) 6.1",
-      "momio": -110,
-      "fuente_momio": "Línea Modelo",
-      "prob_modelo": 60.0,
-      "prob_implicita": 52.4,
-      "ev_pct": 14.5,
-      "kelly_pct": 4.0,
-      "confianza": "ALTA",
-      "razonamiento": "Marcador proyectado: Detroit Red Wings 3 - 3 Florida Panthers (Total estimado: 5.9 goles frente a la línea de 6.1, diferencia de -0.2 hacia BAJAS (Under)). El cruce apunta a un duelo cerrado de porterías al cruzar la eficiencia ofensiva y defensiva de ambos equipos."
-    },
-    {
       "id": "nhl_401892919_tot_un",
       "partido_id": "nhl_401892919",
       "deporte": "NHL",
@@ -13951,6 +13870,60 @@
       "kelly_pct": 3.69,
       "confianza": "ALTA",
       "razonamiento": "Marcador proyectado: St. Louis Blues 3 - 3 Tampa Bay Lightning (Total estimado: 5.9 goles frente a la línea de 6.1, diferencia de -0.2 hacia BAJAS (Under)). El cruce apunta a un duelo cerrado de porterías al cruzar la eficiencia ofensiva y defensiva de ambos equipos."
+    },
+    {
+      "id": "nhl_401892909_tot_un",
+      "partido_id": "nhl_401892909",
+      "deporte": "NHL",
+      "partido": "New Jersey Devils @ Boston Bruins",
+      "fecha_hermosillo": "2026-12-12",
+      "hora_hermosillo": "11:00 AM",
+      "tipo": "Total (Altas/Bajas)",
+      "seleccion": "Bajas (Under) 6.1",
+      "momio": -110,
+      "fuente_momio": "Línea Modelo",
+      "prob_modelo": 58.8,
+      "prob_implicita": 52.4,
+      "ev_pct": 12.3,
+      "kelly_pct": 3.37,
+      "confianza": "ALTA",
+      "razonamiento": "Marcador proyectado: Boston Bruins 3 - 3 New Jersey Devils (Total estimado: 5.9 goles frente a la línea de 6.1, diferencia de -0.2 hacia BAJAS (Under)). El cruce apunta a un duelo cerrado de porterías al cruzar la eficiencia ofensiva y defensiva de ambos equipos."
+    },
+    {
+      "id": "nhl_401892913_sp_l",
+      "partido_id": "nhl_401892913",
+      "deporte": "NHL",
+      "partido": "Anaheim Ducks @ Buffalo Sabres",
+      "fecha_hermosillo": "2026-12-12",
+      "hora_hermosillo": "5:00 PM",
+      "tipo": "Hándicap / Spread",
+      "seleccion": "Buffalo Sabres (-0.6)",
+      "momio": -110,
+      "fuente_momio": "Línea Modelo",
+      "prob_modelo": 58.5,
+      "prob_implicita": 52.4,
+      "ev_pct": 11.7,
+      "kelly_pct": 3.21,
+      "confianza": "ALTA",
+      "razonamiento": "Buffalo Sabres se impone en el 58.5% de las 10,000 simulaciones Monte Carlo con un margen proyectado de 0.6 goles. En rendimiento de temporada (Buffalo Sabres 13-13-5 vs Anaheim Ducks 15-16-2), Buffalo Sabres promedia 3.0 goles a favor y permite 3.0, mientras Anaheim Ducks anota 3.0 y recibe 3.1. Además, Buffalo Sabres capitaliza la ventaja de localía en el modelo. Reporte médico activo: Troy Terry (ANA - Out). El modelo aplicó un ajuste neto de +0.0 goles a Buffalo Sabres y -0.3 goles a Anaheim Ducks, redistribuyendo el uso ofensivo y minutos hacia los titulares sanos."
+    },
+    {
+      "id": "nhl_401892910_sp_l",
+      "partido_id": "nhl_401892910",
+      "deporte": "NHL",
+      "partido": "Montreal Canadiens @ Columbus Blue Jackets",
+      "fecha_hermosillo": "2026-12-12",
+      "hora_hermosillo": "11:00 AM",
+      "tipo": "Hándicap / Spread",
+      "seleccion": "Columbus Blue Jackets (-0.4)",
+      "momio": -110,
+      "fuente_momio": "Línea Modelo",
+      "prob_modelo": 57.6,
+      "prob_implicita": 52.4,
+      "ev_pct": 10.0,
+      "kelly_pct": 2.74,
+      "confianza": "ALTA",
+      "razonamiento": "Columbus Blue Jackets se impone en el 57.6% de las 10,000 simulaciones Monte Carlo con un margen proyectado de 0.4 goles. En rendimiento de temporada (Columbus Blue Jackets 14-14-1 vs Montreal Canadiens 15-12-6), Columbus Blue Jackets promedia 3.0 goles a favor y permite 3.0, mientras Montreal Canadiens anota 3.1 y recibe 3.0. Además, Columbus Blue Jackets capitaliza la ventaja de localía en el modelo. Reporte médico activo: Ivan Demidov (MTL - Out). El modelo aplicó un ajuste neto de +0.0 goles a Columbus Blue Jackets y -0.3 goles a Montreal Canadiens, redistribuyendo el uso ofensivo y minutos hacia los titulares sanos."
     }
   ],
   "top_props": [
@@ -14413,29 +14386,6 @@
       "confianza": "ÉLITE",
       "boost_por_baja": "Nikita Kucherov",
       "razonamiento": "Jake Guentzel supera la línea de 14.0 goles en nuestras simulaciones (proyección: 16.1 | promedio L5: 15.4 | acierto L10: 71%). Enfrenta a una rival ubicado #13 defendiendo esta estadística, generando un valor esperado de +28.9%. Además, absorbe mayor uso ofensivo por la baja de Nikita Kucherov."
-    },
-    {
-      "id": "nhl_401892916_prop_4",
-      "partido_id": "nhl_401892916",
-      "deporte": "NHL",
-      "partido": "FLA @ DET",
-      "jugador": "Brady Tkachuk",
-      "equipo": "FLA",
-      "mercado": "Goles",
-      "linea": 16.0,
-      "proyeccion": 18.0,
-      "promedio_l5": 15.5,
-      "hit_rate_l10": 61,
-      "rank_defensa_rival": 26,
-      "pick": "OVER",
-      "momio": 100,
-      "fuente_momio": "Línea Modelo / ESPN",
-      "prob_modelo": 64.0,
-      "ev_pct": 28.0,
-      "kelly_pct": 5.0,
-      "confianza": "ÉLITE",
-      "boost_por_baja": "Garnet Hathaway",
-      "razonamiento": "Brady Tkachuk supera la línea de 16.0 goles en nuestras simulaciones (proyección: 18.0 | promedio L5: 15.5 | acierto L10: 61%). Enfrenta a una defensa rival permisiva (#26 de la liga en goles), generando un valor esperado de +28.0%. Además, absorbe mayor uso ofensivo por la baja de Garnet Hathaway."
     },
     {
       "id": "nba_401910094_prop_6",
@@ -15103,6 +15053,29 @@
       "confianza": "ALTA",
       "boost_por_baja": "Quinshon Judkins",
       "razonamiento": "Harold Fannin Jr. supera la línea de 657.0 yardas recepción en nuestras simulaciones (proyección: 709.2 | promedio L5: 658.2 | acierto L10: 63%). Enfrenta a una defensa rival permisiva (#25 de la liga en yardas recepción), generando un valor esperado de +20.7%. Además, absorbe mayor uso ofensivo por la baja de Quinshon Judkins."
+    },
+    {
+      "id": "nfl_401873113_prop_2",
+      "partido_id": "nfl_401873113",
+      "deporte": "NFL",
+      "partido": "HOU @ WSH",
+      "jugador": "Jayden Daniels",
+      "equipo": "WSH",
+      "mercado": "Yardas Tierra",
+      "linea": 366.5,
+      "proyeccion": 395.6,
+      "promedio_l5": 365.3,
+      "hit_rate_l10": 66,
+      "rank_defensa_rival": 18,
+      "pick": "OVER",
+      "momio": 100,
+      "fuente_momio": "Línea Modelo / ESPN",
+      "prob_modelo": 60.4,
+      "ev_pct": 20.7,
+      "kelly_pct": 5.0,
+      "confianza": "ALTA",
+      "boost_por_baja": "Charles Omenihu",
+      "razonamiento": "Jayden Daniels supera la línea de 366.5 yardas tierra en nuestras simulaciones (proyección: 395.6 | promedio L5: 365.3 | acierto L10: 66%). Enfrenta a una defensa rival permisiva (#18 de la liga en yardas tierra), generando un valor esperado de +20.7%. Además, absorbe mayor uso ofensivo por la baja de Charles Omenihu."
     }
   ]
 }
