@@ -55,7 +55,6 @@
       padding-bottom: 135px;
     }
 
-    /* TOP HEADER */
     .app-header {
       position: sticky;
       top: 0;
@@ -100,7 +99,6 @@
       border: 1px solid var(--emerald-border);
       padding: 2px 7px;
       border-radius: 6px;
-      letter-spacing: 0.04em;
     }
 
     .bankroll-pill {
@@ -124,8 +122,6 @@
       font-size: 0.85rem;
       text-align: right;
       outline: none;
-      padding: 0;
-      margin: 0;
     }
 
     .theme-btn {
@@ -154,13 +150,6 @@
       color: var(--text-muted);
     }
 
-    .status-left {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-
-    /* CONTROLS & FILTERS */
     .main-wrap {
       max-width: 980px;
       margin: 0 auto;
@@ -189,7 +178,6 @@
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      transition: 0.15s ease;
     }
 
     .pill .cnt {
@@ -210,11 +198,7 @@
       color: #062016;
     }
 
-    .search-box {
-      position: relative;
-      margin-bottom: 12px;
-    }
-
+    .search-box { margin-bottom: 12px; }
     .search-box input {
       width: 100%;
       background: var(--bg-card);
@@ -226,11 +210,6 @@
       outline: none;
     }
 
-    .search-box input:focus {
-      border-color: var(--emerald-border);
-    }
-
-    /* CARDS */
     .card {
       background: var(--bg-card);
       border: 1px solid var(--border);
@@ -289,6 +268,13 @@
       margin: 2px 0;
     }
 
+    .clickable-title {
+      cursor: pointer;
+      text-decoration: underline;
+      text-decoration-color: rgba(16, 185, 129, 0.45);
+      text-underline-offset: 3px;
+    }
+
     .pick-sub {
       font-size: 0.78rem;
       color: var(--text-muted);
@@ -333,6 +319,21 @@
       color: #052016;
     }
 
+    .btn-explorer {
+      border: 1px solid var(--border);
+      background: var(--bg-pill);
+      color: var(--blue);
+      font-weight: 700;
+      font-size: 0.74rem;
+      padding: 5px 10px;
+      border-radius: 8px;
+      cursor: pointer;
+      margin-top: 8px;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
     .razon-box {
       margin-top: 10px;
       background: rgba(148, 163, 184, 0.07);
@@ -343,7 +344,6 @@
       color: var(--text);
     }
 
-    /* MATCHUP CARD */
     .teams-grid {
       display: grid;
       grid-template-columns: 1fr auto 1fr;
@@ -356,6 +356,7 @@
       display: flex;
       align-items: center;
       gap: 8px;
+      cursor: pointer;
     }
 
     .team-col.right {
@@ -443,7 +444,93 @@
 
     .det-content p { margin: 0; }
 
-    /* FLOATING BOLETO BUTTON */
+    /* MODALS & BOTTOM SHEETS */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 80;
+      background: rgba(0, 0, 0, 0.72);
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+    }
+
+    .modal-sheet {
+      width: 100%;
+      max-width: 680px;
+      max-height: 88vh;
+      overflow-y: auto;
+      background: var(--bg-card);
+      border-top-left-radius: 20px;
+      border-top-right-radius: 20px;
+      border-top: 1px solid var(--border);
+      padding: 16px;
+    }
+
+    .line-stepper {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--bg-pill);
+      border: 1px solid var(--emerald-border);
+      border-radius: 14px;
+      padding: 10px 14px;
+      margin: 10px 0;
+    }
+
+    .step-btn {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      color: var(--text);
+      font-size: 1.25rem;
+      font-weight: 900;
+      cursor: pointer;
+    }
+
+    .bars-chart {
+      display: flex;
+      align-items: flex-end;
+      gap: 4px;
+      height: 115px;
+      padding: 12px 6px 4px;
+      background: var(--bg-pill);
+      border-radius: 12px;
+      margin-top: 10px;
+      position: relative;
+      overflow-x: auto;
+    }
+
+    .bar-col {
+      flex: 1;
+      min-width: 18px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      height: 100%;
+    }
+
+    .bar-val {
+      font-size: 0.62rem;
+      font-weight: 800;
+      margin-bottom: 2px;
+    }
+
+    .bar-fill {
+      width: 100%;
+      border-radius: 4px 4px 0 0;
+      transition: height 0.2s ease, background 0.2s ease;
+    }
+
+    .bar-opp {
+      font-size: 0.56rem;
+      color: var(--text-muted);
+      margin-top: 3px;
+    }
+
     .fab-boleto {
       position: fixed;
       right: 16px;
@@ -463,7 +550,6 @@
       gap: 7px;
     }
 
-    /* BOTTOM NAVIGATION */
     .bottom-nav {
       position: fixed;
       bottom: 0;
@@ -493,29 +579,6 @@
     .nav-item .ico { font-size: 1.15rem; }
     .nav-item.active { color: var(--emerald); }
 
-    /* MODAL BOLETO */
-    .modal-backdrop {
-      position: fixed;
-      inset: 0;
-      z-index: 80;
-      background: rgba(0, 0, 0, 0.65);
-      display: flex;
-      align-items: flex-end;
-      justify-content: center;
-    }
-
-    .modal-sheet {
-      width: 100%;
-      max-width: 600px;
-      max-height: 85vh;
-      overflow-y: auto;
-      background: var(--bg-card);
-      border-top-left-radius: 20px;
-      border-top-right-radius: 20px;
-      border-top: 1px solid var(--border);
-      padding: 16px;
-    }
-
     .tool-input {
       width: 100%;
       background: var(--bg-pill);
@@ -532,7 +595,6 @@
 </head>
 <body>
 
-  <!-- TOP HEADER -->
   <header class="app-header">
     <div class="header-top">
       <div class="brand-wrap">
@@ -547,11 +609,11 @@
         <span>MXN</span>
       </div>
 
-      <button class="theme-btn" id="btn-theme" onclick="toggleTheme()" title="Cambiar tema">☀️</button>
+      <button class="theme-btn" id="btn-theme" onclick="toggleTheme()">☀️</button>
     </div>
 
     <div class="status-strip">
-      <div class="status-left">
+      <div style="display:flex; align-items:center; gap:6px;">
         <span class="dot-live"></span>
         <span id="status-text">Cargando sitio/data.json...</span>
       </div>
@@ -559,9 +621,7 @@
     </div>
   </header>
 
-  <!-- MAIN CONTENT -->
   <main class="main-wrap">
-    <!-- SPORT FILTERS -->
     <div class="pill-row" id="row-deportes">
       <button class="pill active" data-sport="TODAS" onclick="setSport('TODAS', this)">Todas</button>
       <button class="pill" data-sport="NBA" onclick="setSport('NBA', this)">🏀 NBA <span class="cnt" id="cnt-nba">0</span></button>
@@ -569,7 +629,6 @@
       <button class="pill" data-sport="NFL" onclick="setSport('NFL', this)">🏈 NFL <span class="cnt" id="cnt-nfl">0</span></button>
     </div>
 
-    <!-- DAY FILTERS -->
     <div class="pill-row" id="row-dias">
       <button class="pill active" data-day="3DIAS" onclick="setDay('3DIAS', this)">3 Días</button>
       <button class="pill" data-day="Hoy" onclick="setDay('Hoy', this)">Hoy</button>
@@ -577,19 +636,16 @@
       <button class="pill" data-day="Pasado" onclick="setDay('Pasado', this)">Pasado</button>
     </div>
 
-    <!-- MARKET & REAL ODDS FILTERS -->
     <div class="pill-row" id="row-mercados">
       <button class="pill active" id="pill-tipo" onclick="cyclePickFilter(this)">Todos los Picks</button>
       <button class="pill active" id="pill-reales" onclick="toggleMomiosReales(this)">✅ Solo Momios Reales</button>
       <button class="pill" onclick="switchTab('jugadores')">👤 Player Props</button>
     </div>
 
-    <!-- LIVE SEARCH -->
     <div class="search-box">
-      <input type="text" id="search-input" placeholder="Buscar jugador, equipo o mercado (ej. LeBron, Puntos, Celtics)..." oninput="renderCurrentTab()" />
+      <input type="text" id="search-input" placeholder="Buscar jugador, equipo o mercado (ej. Jokic, Puntos, Kings)..." oninput="renderCurrentTab()" />
     </div>
 
-    <!-- TAB VIEWS -->
     <section id="tab-picks"></section>
     <section id="tab-jugadores" class="hidden"></section>
     <section id="tab-partidos" class="hidden"></section>
@@ -612,19 +668,20 @@
         <input type="number" class="tool-input" id="arb-stake1" value="500" oninput="calcHerramientas()" />
         <label>Momio Original (ej. +180)</label>
         <input type="number" class="tool-input" id="arb-odds1" value="180" oninput="calcHerramientas()" />
-        <label>Momio Contrario en Vivo / Otra Casa (ej. -130)</label>
+        <label>Momio Contrario (ej. -130)</label>
         <input type="number" class="tool-input" id="arb-odds2" value="-130" oninput="calcHerramientas()" />
         <div class="razon-box" id="tool-arb-out"></div>
       </div>
+
+      <div id="evitar-container"></div>
     </section>
   </main>
 
-  <!-- FLOATING BOLETO BUTTON -->
   <button class="fab-boleto" onclick="toggleBoletoModal(true)">
     🎟️ Boleto (<span id="boleto-count">0</span>)
   </button>
 
-  <!-- BOLETO / PARLAY DRAWER -->
+  <!-- MODAL BOLETO -->
   <div class="modal-backdrop hidden" id="boleto-modal" onclick="if(event.target===this) toggleBoletoModal(false)">
     <div class="modal-sheet">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
@@ -641,7 +698,16 @@
     </div>
   </div>
 
-  <!-- BOTTOM NAV -->
+  <!-- MODAL INTERACTIVO JUGADOR (L5 / L10 / L15 / L20 + CAMBIAR LÍNEA) -->
+  <div class="modal-backdrop hidden" id="player-modal" onclick="if(event.target===this) closePlayerModal()">
+    <div class="modal-sheet" id="player-modal-body"></div>
+  </div>
+
+  <!-- MODAL ESTADÍSTICAS AVANZADAS DE EQUIPO -->
+  <div class="modal-backdrop hidden" id="team-modal" onclick="if(event.target===this) closeTeamModal()">
+    <div class="modal-sheet" id="team-modal-body"></div>
+  </div>
+
   <nav class="bottom-nav">
     <button class="nav-item active" data-nav="picks" onclick="switchTab('picks')">
       <span class="ico">⭐</span>
@@ -665,6 +731,6 @@
     </button>
   </nav>
 
-  <script src="app.js?v=4"></script>
+  <script src="app.js?v=6"></script>
 </body>
 </html>
