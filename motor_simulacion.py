@@ -226,6 +226,7 @@ def simular_nba(partido):
 
     spread_loc = _safe_float(partido.get("spread_local"), 0.0)
     linea_total = _safe_float(partido.get("linea_total"), round(exp_loc + exp_vis, 1))
+    linea_tot = linea_total
 
     gana_loc = 0
     cubre_loc = 0
@@ -403,6 +404,7 @@ def simular_nhl(partido):
 
     spread_loc = _safe_float(partido.get("spread_local"), -1.5)
     linea_total = _safe_float(partido.get("linea_total"), 6.0)
+    linea_tot = linea_total
 
     gana_reg_loc = 0
     gana_reg_vis = 0
@@ -478,7 +480,7 @@ def simular_nhl(partido):
     )
 
     f3_simulacion = (
-        f"Goles esperados: {vis_abbr} {lam_vis:.2f} - {lam_loc:.2f} {loc_abbr} (Total proyectado: {total_proy:.2f} goles frente a línea {linea_total}; "
+        f"Goles esperados: {vis_abbr} {lam_vis:.2f} - {lam_loc:.2f} {loc_abbr} (Total proyectado: {total_proy:.2f} goles frente a línea {linea_tot}; "
         f"Over {prob_over}% / Under {prob_under}%). "
         f"Desglose en 60 min reglamentarios: {vis_abbr} {prob_reg_v}% · Empate (OT/SO) {prob_emp}% · {loc_abbr} {prob_reg_l}%. "
         f"Distribución de totales: {round((goles_5_o_menos/N_SIMS)*100, 1)}% de juegos con ≤5 goles, {round((goles_7_o_mas/N_SIMS)*100, 1)}% con ≥7 goles (rango 70%: {p15_tot}–{p85_tot} goles). "
@@ -570,6 +572,7 @@ def simular_nfl(partido):
 
     spread_loc = _safe_float(partido.get("spread_local"), 0.0)
     linea_total = _safe_float(partido.get("linea_total"), round(exp_loc + exp_vis, 1))
+    linea_tot = linea_total
 
     gana_loc = 0
     cubre_loc = 0
@@ -628,8 +631,8 @@ def simular_nfl(partido):
     )
 
     f3_simulacion = (
-        f"Marcador proyectado: {vis_abbr} {round(exp_vis)} - {round(exp_loc)} {loc_abbr} (Total exacto: {total_proy} pts frente a línea {linea_total}, "
-        f"diferencia de {total_proy - linea_total:+.1f} pts; Over {prob_over}% / Under {prob_under}%). "
+        f"Marcador proyectado: {vis_abbr} {round(exp_vis)} - {round(exp_loc)} {loc_abbr} (Total exacto: {total_proy} pts frente a línea {linea_tot}, "
+        f"diferencia de {total_proy - linea_tot:+.1f} pts; Over {prob_over}% / Under {prob_under}%). "
         f"Rango central del 70% de simulaciones: {p15_tot} a {p85_tot} pts totales. "
         f"Márgenes clave NFL: {round((gana_por_3_mas/N_SIMS)*100, 1)}% se deciden por ≥3 pts y {round((gana_por_7_mas/N_SIMS)*100, 1)}% por ≥7 pts. "
         f"Cobertura ATS: {loc_abbr} ({spread_loc:+.1f}) cubre en {prob_sp_loc}% vs {vis_abbr} ({-spread_loc:+.1f}) en {prob_sp_vis}%."
