@@ -1,45 +1,44 @@
 name: Actualizar y Desplegar PropLab
 
 on:
- push:
-   branches:
-     - main
- schedule:
-   - cron: "0 * * * *" # Actualiza datos automáticamente cada hora
- workflow_dispatch: # Te permite correrlo manualmente desde Actions
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 * * * *"
+  workflow_dispatch:
 
 permissions:
- contents: read
- pages: write
- id-token: write
+  contents: read
+  pages: write
+  id-token: write
 
 concurrency:
- group: "pages"
- cancel-in-progress: false
+  group: "pages"
+  cancel-in-progress: false
 
 jobs:
- build:
-   runs-on: ubuntu-latest
-   steps:
-     - name: Checkout del repositorio
-       uses: actions/checkout@v4
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
 
-     - name: Configurar Python
-       uses: actions/setup-python@v5
-       with:
-         python-version: "3.11"
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
 
-     - name: Ejecutar PropLab
-       run: python actualizar.py
+      - name: Ejecutar PropLab
+        run: python actualizar.py
 
-     - name: Configurar GitHub Pages
-       uses: actions/configure-pages@v5
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
 
-     - name: Subir archivos desde la raíz
-       uses: actions/upload-pages-artifact@v3
-       with:
-         path: "."
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: "."
 
-     - name: Desplegar en GitHub Pages
-       id: deployment
-       uses: actions/deploy-pages@v4
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
