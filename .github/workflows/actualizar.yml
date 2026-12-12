@@ -29,6 +29,8 @@ jobs:
           python-version: "3.11"
 
       - name: Ejecutar PropLab
+        env:
+          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
         run: python actualizar.py
 
       - name: Configure Pages
