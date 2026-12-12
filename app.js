@@ -72,6 +72,26 @@ function isRealOddsSource(src) {
   return !s.includes("simulado") && !s.includes("fallback") && !s.includes("sin api") && !s.includes("estimada");
 }
 
+function renderBulletAnalysis(item, fallbackText) {
+  const list = Array.isArray(item.analisis_detallado) && item.analisis_detallado.length
+    ? item.analisis_detallado
+    : (fallbackText ? [fallbackText] : []);
+  if (!list.length) return "";
+  return `
+    <div class="razon-box" style="display:flex; flex-direction:column; gap:6px;">
+      ${list.map((line) => {
+        const idx = line.indexOf(":");
+        if (idx > 0 && idx < 42) {
+          const head = line.slice(0, idx + 1);
+          const rest = line.slice(idx + 1);
+          return `<div style="line-height:1.45;"><strong>• ${head}</strong>${rest}</div>`;
+        }
+        return `<div style="line-height:1.45;">• ${line}</div>`;
+      }).join("")}
+    </div>
+  `;
+}
+
 function toggleTheme() {
   const html = document.documentElement;
   const isDark = html.getAttribute("data-theme") === "dark";
@@ -284,7 +304,7 @@ function renderPlayerModal() {
       <div>
         <span class="sport-chip">${pr.deporte}</span> · <span style="font-size:0.78rem; color:var(--text-muted);">${pr.equipo} · ${pr.partido}</span>
         <h3 style="margin:4px 0 2px;">${pr.jugador}</h3>
-        <div style="font-size:0.82rem; color:var(--emerald); font-weight:700;">${pr.mercado} · Proyección Modelo: ${pr.proyeccion}</div>
+        <div style="font-size:0.82rem; color:var(--emerald); font-weight:700;">${pr.mercado} · Proyección Modelo: ${pr.proyeccion} (σ=${pr.std_dev || 2.5})</div>
       </div>
       <button class="pill" onclick="closePlayerModal()">✕</button>
     </div>
@@ -501,13 +521,13 @@ function renderPicksTab() {
         </div>
 
         <div class="metrics-strip">
-          <div class="m-cell"><span>Edge / EV</span><strong style="color:var(--emerald);">+${pk.ev_pct}%</strong></div>
+          <div class="m-cell"><span>Edge / EV</span><strong style="color:var(--emerald);">${pk.edge_pct > 0 ? "+" : ""}${pk.edge_pct || pk.ev_pct}% / +${pk.ev_pct}%</strong></div>
           <div class="m-cell"><span>Prob. Modelo</span><strong>${pk.prob_modelo}%</strong></div>
           <div class="m-cell"><span>Implícita</span><strong>${pk.prob_implicita}%</strong></div>
           <div class="m-cell"><span>Stake Kelly</span><strong>$${stakeMXN} MXN</strong></div>
         </div>
 
-        ${pk.razonamiento ? `<div class="razon-box">📊 <strong>¿Por qué esta predicción?:</strong> ${pk.razonamiento}</div>` : ""}
+        ${renderBulletAnalysis(pk, pk.razonamiento)}
       </div>
     `;
   }).join("");
@@ -556,7 +576,7 @@ function renderJugadoresTab(onlyStreaks = false) {
 
         <div class="metrics-strip">
           <div class="m-cell"><span>Proyección</span><strong style="color:var(--emerald);">${pr.proyeccion}</strong></div>
-          <div class="m-cell"><span>Prom. L5</span><strong>${pr.promedio_l5}</strong></div>
+          <div class="m-cell"><span>Prom. L5 / L20</span><strong>${pr.promedio_l5} / ${pr.promedio_l20 || pr.promedio_l10}</strong></div>
           <div class="m-cell"><span>Racha L10</span><strong>${pr.hit_rate_l10}%</strong></div>
           <div class="m-cell"><span>Stake Kelly</span><strong>$${stakeMXN} MXN</strong></div>
         </div>
@@ -565,7 +585,7 @@ function renderJugadoresTab(onlyStreaks = false) {
           📈 Ver L5 / L10 / L15 / L20 y Ajustar Línea
         </button>
 
-        ${pr.razonamiento ? `<div class="razon-box">💡 <strong>Análisis del Jugador:</strong> ${pr.razonamiento}</div>` : ""}
+        ${renderBulletAnalysis(pr, pr.razonamiento)}
       </div>
     `;
   }).join("");
@@ -610,6 +630,25 @@ function renderPartidosTab() {
       m.stats_visitante?.back_to_back ? `${m.visitante_abbr} B2B` : "",
       m.stats_local?.back_to_back ? `${m.local_abbr} B2B` : "",
     ].filter(Boolean).join(" · ");
+
+    const factoresHtml = an.eficiencia_y_forma
+      ? `
+        <div style="display:flex; flex-direction:column; gap:8px; margin-top:8px;">
+          <div class="razon-box" style="margin-top:0;"><strong>1. 📈 Eficiencia Ofensiva/Defensiva y Forma (L5 / L10 / Localía):</strong><br>${an.eficiencia_y_forma}</div>
+          <div class="razon-box" style="margin-top:0;"><strong>2. ⚙️ Ritmo, Volumen y Eficiencia Táctica:</strong><br>${an.ritmo_y_tactica}</div>
+          <div class="razon-box" style="margin-top:0;"><strong>3. 🎲 Distribución de las 10,000 Simulaciones:</strong><br>${an.distribucion_simulacion}</div>
+          <div class="razon-box" style="margin-top:0;"><strong>4. 🏥 Bajas, Rotación, Fatiga y Entorno:</strong><br>${an.bajas_fatiga_entorno}</div>
+          <div class="razon-box" style="margin-top:0;"><strong>5. ⚔️ Historial Directo (H2H) y Parciales:</strong><br>${an.h2h_y_parciales}</div>
+          <div class="razon-box" style="margin-top:0; border-left:3px solid var(--emerald);"><strong>6. 💰 Veredicto Matemático (+EV y Sin Vig):</strong><br>${an.veredicto_valor}</div>
+        </div>
+      `
+      : `
+        <div class="det-content">
+          <p><strong>🎯 Ganador y Línea:</strong> ${an.por_que_ganador || ""}</p>
+          <p><strong>🔢 Marcador y Total:</strong> ${an.por_que_marcador || ""}</p>
+          <p><strong>🏥 Bajas y Contexto:</strong> ${an.impacto_bajas || ""}</p>
+        </div>
+      `;
 
     return `
       <article class="card">
@@ -675,12 +714,8 @@ function renderPartidosTab() {
         ${m.deporte === "NFL" && m.clima?.resumen ? `<div style="font-size:0.75rem; color:var(--text-muted); margin-bottom:6px;">${m.clima.resumen}</div>` : ""}
 
         <details class="proplab-det" open>
-          <summary>📊 ¿Por qué esta predicción? (10,000 Simulaciones)</summary>
-          <div class="det-content">
-            <p><strong>🎯 Ganador y Línea:</strong> ${an.por_que_ganador || ""}</p>
-            <p><strong>🔢 Marcador y Total:</strong> ${an.por_que_marcador || ""}</p>
-            <p><strong>🏥 Bajas y Contexto:</strong> ${an.impacto_bajas || ""}</p>
-          </div>
+          <summary>📊 Análisis Cuantitativo Completo (6 Factores · 10,000 Sims)</summary>
+          ${factoresHtml}
         </details>
 
         <details class="proplab-det">
