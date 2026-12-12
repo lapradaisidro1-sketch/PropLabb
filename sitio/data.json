@@ -1,5 +1,5 @@
 {
-  "actualizado_hermosillo": "11/12/2026 09:21 PM MST",
+  "actualizado_hermosillo": "11/12/2026 09:23 PM MST",
   "zona_horaria": "America/Hermosillo (MST)",
   "odds_api_activa": true,
   "resumen": {
@@ -2681,18 +2681,18 @@
           "detalle": "Lower Body"
         },
         {
-          "nombre": "Oliver Bjorkstrand",
+          "nombre": "Alberts Smits",
           "equipo_abbr": "NYR",
           "lado": "visitante",
           "estado": "Injured Reserve",
           "detalle": "Upper Body"
         },
         {
-          "nombre": "Alberts Smits",
+          "nombre": "Aidan Thompson",
           "equipo_abbr": "NYR",
           "lado": "visitante",
           "estado": "Injured Reserve",
-          "detalle": "Upper Body"
+          "detalle": "Undisclosed"
         }
       ],
       "fuente_momio": "Línea Modelo",
@@ -2947,13 +2947,6 @@
           "detalle": "Lower Body"
         },
         {
-          "nombre": "Nikita Grebenkin",
-          "equipo_abbr": "PHI",
-          "lado": "local",
-          "estado": "Injured Reserve",
-          "detalle": "Back"
-        },
-        {
           "nombre": "Jonathan Huberdeau",
           "equipo_abbr": "CGY",
           "lado": "visitante",
@@ -3166,13 +3159,6 @@
         },
         {
           "nombre": "Kyle Palmieri",
-          "equipo_abbr": "NYI",
-          "lado": "visitante",
-          "estado": "Injured Reserve",
-          "detalle": "Knee"
-        },
-        {
-          "nombre": "Alexander Romanov",
           "equipo_abbr": "NYI",
           "lado": "visitante",
           "estado": "Injured Reserve",
@@ -3427,7 +3413,7 @@
       "dia_label": "Hoy",
       "fecha_hermosillo": "2026-12-11",
       "hora_hermosillo": "8:00 PM",
-      "estado": "16:55 - 2nd",
+      "estado": "16:36 - 2nd",
       "local": "San Jose Sharks",
       "local_abbr": "SJ",
       "local_logo": "https://a.espncdn.com/i/teamlogos/nhl/500/scoreboard/sj.png",
@@ -4386,13 +4372,6 @@
           "lado": "visitante",
           "estado": "Injured Reserve",
           "detalle": "Lower Body"
-        },
-        {
-          "nombre": "Ryan Graves",
-          "equipo_abbr": "PIT",
-          "lado": "visitante",
-          "estado": "Injured Reserve",
-          "detalle": "Knee"
         }
       ],
       "fuente_momio": "Línea Modelo",
@@ -4682,13 +4661,6 @@
           "lado": "visitante",
           "estado": "Injured Reserve",
           "detalle": "Lower Body"
-        },
-        {
-          "nombre": "Nick Bjugstad",
-          "equipo_abbr": "WPG",
-          "lado": "visitante",
-          "estado": "Injured Reserve",
-          "detalle": "Pectoral"
         }
       ],
       "fuente_momio": "Línea Modelo",
@@ -4975,13 +4947,6 @@
           "detalle": "Undisclosed"
         },
         {
-          "nombre": "Matt Grzelcyk",
-          "equipo_abbr": "BUF",
-          "lado": "local",
-          "estado": "Injured Reserve",
-          "detalle": "Lower Body"
-        },
-        {
           "nombre": "Troy Terry",
           "equipo_abbr": "ANA",
           "lado": "visitante",
@@ -5266,13 +5231,6 @@
           "detalle": "Lower Body"
         },
         {
-          "nombre": "Miles Wood",
-          "equipo_abbr": "TOR",
-          "lado": "local",
-          "estado": "Injured Reserve",
-          "detalle": "Undisclosed"
-        },
-        {
           "nombre": "Marshall Rifai",
           "equipo_abbr": "TOR",
           "lado": "local",
@@ -5280,11 +5238,18 @@
           "detalle": "Lower Body"
         },
         {
-          "nombre": "Max Domi",
+          "nombre": "Cade Webber",
           "equipo_abbr": "TOR",
           "lado": "local",
           "estado": "Injured Reserve",
-          "detalle": "Back"
+          "detalle": "Elbow"
+        },
+        {
+          "nombre": "Elvis Merzlikins",
+          "equipo_abbr": "TOR",
+          "lado": "local",
+          "estado": "Injured Reserve",
+          "detalle": "Shoulder"
         },
         {
           "nombre": "Tomas Hertl",
@@ -5818,13 +5783,6 @@
           "lado": "visitante",
           "estado": "Day-To-Day",
           "detalle": "Lower Body"
-        },
-        {
-          "nombre": "Jonah Gadjovich",
-          "equipo_abbr": "FLA",
-          "lado": "visitante",
-          "estado": "Injured Reserve",
-          "detalle": "Neck"
         }
       ],
       "fuente_momio": "Línea Modelo",
@@ -6398,13 +6356,6 @@
           "lado": "visitante",
           "estado": "Injured Reserve",
           "detalle": "Neck"
-        },
-        {
-          "nombre": "Torey Krug",
-          "equipo_abbr": "STL",
-          "lado": "visitante",
-          "estado": "Injured Reserve",
-          "detalle": "Ankle"
         }
       ],
       "fuente_momio": "Línea Modelo",
@@ -7259,13 +7210,6 @@
           "lado": "local",
           "estado": "Injured Reserve",
           "detalle": "Knee"
-        },
-        {
-          "nombre": "Jared McCann",
-          "equipo_abbr": "SEA",
-          "lado": "local",
-          "estado": "Injured Reserve",
-          "detalle": "Lower Body"
         }
       ],
       "fuente_momio": "Línea Modelo",
