@@ -34,5 +34,6 @@ jobs:
             echo "Sin cambios en sitio/data.json"
           else
             git commit -m "chore: actualizar predicciones y analisis PropLab"
+            git pull --rebase origin main || git pull --rebase
             git push
           fi
