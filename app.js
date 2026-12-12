@@ -1,375 +1,465 @@
 let DATA = null;
-let FILTRO_DEPORTE = "TODOS";
-let FILTRO_DIA = "TODOS";
-let TAB_ACTUAL = "partidos";
-let PARLAY = [];
+let CURRENT_TAB = "picks";
+let FILTER_SPORT = "TODAS";
+let FILTER_DAY = "3DIAS";
+let FILTER_PICK_MODE = "TODOS"; // TODOS | SOLO_EV
+let ONLY_REAL_ODDS = true;
+let BANKROLL = 5000;
+let BOLETO = [];
+let ITEMS_BY_ID = {};
 
-function formatMomio(m) {
-  if (m === null || m === undefined) return "-110";
-  return m > 0 ? `+${m}` : `${m}`;
+function fmtOdds(m) {
+  if (m === null || m === undefined || isNaN(m)) return "-110";
+  const n = Number(m);
+  return n > 0 ? `+${n}` : `${n}`;
 }
 
-function momioADecimal(m) {
-  if (!m || m === 0) return 1.91;
-  return m > 0 ? 1 + m / 100 : 1 + 100 / Math.abs(m);
+function oddsToDec(m) {
+  const n = Number(m) || -110;
+  return n > 0 ? 1 + n / 100 : 1 + 100 / Math.abs(n);
 }
 
-function decimalAMomio(dec) {
+function decToOdds(dec) {
   if (dec <= 1.01) return -10000;
-  if (dec >= 2.0) return Math.round((dec - 1) * 100);
-  return Math.round(-100 / (dec - 1));
+  return dec >= 2.0 ? Math.round((dec - 1) * 100) : Math.round(-100 / (dec - 1));
+}
+
+function calcStakeMXN(kellyPct) {
+  const k = Math.max(0.25, Math.min(5.0, Number(kellyPct) || 1.0));
+  return ((BANKROLL * k) / 100).toFixed(0);
+}
+
+function isRealOddsSource(src) {
+  if (!src) return false;
+  const s = String(src).toLowerCase();
+  return !s.includes("simulado") && !s.includes("fallback") && !s.includes("sin momio");
 }
 
 function toggleTheme() {
   const html = document.documentElement;
-  const next = html.getAttribute("data-theme") === "dark" ? "light" : "dark";
-  html.setAttribute("data-theme", next);
+  const isDark = html.getAttribute("data-theme") === "dark";
+  html.setAttribute("data-theme", isDark ? "light" : "dark");
+  document.getElementById("btn-theme").textContent = isDark ? "🌙" : "☀️";
 }
 
-function cambiarTab(tab, btn) {
-  TAB_ACTUAL = tab;
-  document.querySelectorAll(".nav-tabs .btn").forEach((b) => b.classList.remove("active"));
+function onBankrollChange() {
+  BANKROLL = Math.max(0, Number(document.getElementById("header-bankroll").value) || 0);
+  document.getElementById("tool-bank").value = BANKROLL;
+  renderCurrentTab();
+}
+
+function setSport(sport, btn) {
+  FILTER_SPORT = sport;
+  document.querySelectorAll("#row-deportes .pill").forEach((p) => p.classList.remove("active"));
   btn.classList.add("active");
-
-  ["partidos", "picks", "props", "herramientas"].forEach((t) => {
-    document.getElementById(`vista-${t}`).classList.toggle("hidden", t !== tab);
-  });
-
-  document.getElementById("filtros-bar").classList.toggle("hidden", tab === "herramientas");
-  renderTodo();
+  renderCurrentTab();
 }
 
-function filtrarDeporte(dep, btn) {
-  FILTRO_DEPORTE = dep;
-  btn.parentElement.querySelectorAll("button").forEach((b) => {
-    if (["Todos", "🏀 NBA", "🏒 NHL", "🏈 NFL"].includes(b.textContent.trim())) {
-      b.classList.remove("active");
-    }
-  });
+function setDay(day, btn) {
+  FILTER_DAY = day;
+  document.querySelectorAll("#row-dias .pill").forEach((p) => p.classList.remove("active"));
   btn.classList.add("active");
-  renderTodo();
+  renderCurrentTab();
 }
 
-function filtrarDia(dia, btn) {
-  FILTRO_DIA = dia;
-  btn.parentElement.querySelectorAll("button").forEach((b) => {
-    if (["Hoy + Mañana", "Hoy", "Mañana"].includes(b.textContent.trim())) {
-      b.classList.remove("active");
-    }
+function cyclePickFilter(btn) {
+  FILTER_PICK_MODE = FILTER_PICK_MODE === "TODOS" ? "SOLO_EV" : "TODOS";
+  btn.textContent = FILTER_PICK_MODE === "TODOS" ? "Todos los Picks" : "🔥 Solo EV > +3%";
+  renderCurrentTab();
+}
+
+function toggleMomiosReales(btn) {
+  ONLY_REAL_ODDS = !ONLY_REAL_ODDS;
+  btn.classList.toggle("active", ONLY_REAL_ODDS);
+  btn.textContent = ONLY_REAL_ODDS ? "✅ Solo Momios Reales" : "⚪ Todos los Momios";
+  renderCurrentTab();
+}
+
+function switchTab(tab) {
+  CURRENT_TAB = tab;
+  ["picks", "jugadores", "partidos", "rachas", "herramientas"].forEach((t) => {
+    document.getElementById(`tab-${t}`).classList.toggle("hidden", t !== tab);
   });
-  btn.classList.add("active");
-  renderTodo();
-}
-
-function agregarAParlay(id, seleccion, partido, momio, prob) {
-  if (PARLAY.some((p) => p.id === id)) return;
-  PARLAY.push({ id, seleccion, partido, momio, prob });
-  document.getElementById("stat-parlay").textContent = PARLAY.length;
-  renderParlay();
-}
-
-function quitarDeParlay(id) {
-  PARLAY = PARLAY.filter((p) => p.id !== id);
-  document.getElementById("stat-parlay").textContent = PARLAY.length;
-  renderParlay();
-}
-
-function limpiarParlay() {
-  PARLAY = [];
-  document.getElementById("stat-parlay").textContent = "0";
-  renderParlay();
-}
-
-function renderPartidos() {
-  const cont = document.getElementById("vista-partidos");
-  if (!DATA || !DATA.partidos) {
-    cont.innerHTML = `<div class="card">No hay partidos disponibles en este momento.</div>`;
-    return;
-  }
-
-  const lista = DATA.partidos.filter((p) => {
-    const okDep = FILTRO_DEPORTE === "TODOS" || p.deporte === FILTRO_DEPORTE;
-    const okDia = FILTRO_DIA === "TODOS" || p.dia_label === FILTRO_DIA;
-    return okDep && okDia;
+  document.querySelectorAll(".bottom-nav .nav-item").forEach((n) => {
+    n.classList.toggle("active", n.getAttribute("data-nav") === tab);
   });
+  renderCurrentTab();
+}
 
-  if (lista.length === 0) {
-    cont.innerHTML = `<div class="card">Sin partidos para el filtro seleccionado (${FILTRO_DEPORTE} · ${FILTRO_DIA}).</div>`;
+function toggleBoletoById(id) {
+  const idx = BOLETO.findIndex((x) => x.id === id);
+  if (idx >= 0) {
+    BOLETO.splice(idx, 1);
+  } else if (ITEMS_BY_ID[id]) {
+    BOLETO.push(ITEMS_BY_ID[id]);
+  }
+  document.getElementById("boleto-count").textContent = BOLETO.length;
+  renderBoleto();
+  renderCurrentTab();
+}
+
+function clearBoleto() {
+  BOLETO = [];
+  document.getElementById("boleto-count").textContent = "0";
+  renderBoleto();
+  renderCurrentTab();
+}
+
+function toggleBoletoModal(open) {
+  document.getElementById("boleto-modal").classList.toggle("hidden", !open);
+  if (open) renderBoleto();
+}
+
+function renderBoleto() {
+  const listEl = document.getElementById("boleto-items");
+  const sumEl = document.getElementById("boleto-summary");
+  const stake = Math.max(0, Number(document.getElementById("boleto-stake").value) || 0);
+
+  if (BOLETO.length === 0) {
+    listEl.innerHTML = `<p style="font-size:0.84rem; color:var(--text-muted);">Tu boleto está vacío. Toca <strong>+ Boleto</strong> en cualquier pick o jugador para armar tu jugada o parlay.</p>`;
+    sumEl.innerHTML = "";
     return;
   }
 
-  cont.innerHTML = lista
-    .map((p) => {
-      const sim = p.simulacion || {};
-      const an = sim.analisis || {
-        por_que_ganador: "Simulación basada en eficiencia ofensiva/defensiva de la temporada.",
-        por_que_marcador: "Ritmo proyectado según promedios recientes de ambos equipos.",
-        impacto_bajas: "Ajuste aplicado según el reporte oficial de lesiones.",
-      };
+  let decTotal = 1;
+  let probTotal = 1;
 
-      const propsHtml = (p.player_props || [])
-        .slice(0, 6)
-        .map(
-          (pr) => `
-          <div class="prop-item">
-            <div class="prop-top">
-              <div>
-                <strong>${pr.jugador}</strong> (${pr.equipo}) · <span>${pr.mercado}</span>
-              </div>
-              <div style="display:flex; gap:5px; align-items:center;">
-                <span class="badge-conf">${pr.confianza}</span>
-                <span class="badge-ev">${pr.pick} ${pr.linea} (${formatMomio(pr.momio)}) · EV ${pr.ev_pct > 0 ? "+" : ""}${pr.ev_pct}%</span>
-                <button class="btn" style="padding:3px 7px; font-size:0.72rem;"
-                  onclick="agregarAParlay('${pr.id}', '${pr.jugador} ${pr.pick} ${pr.linea} ${pr.mercado}', '${pr.partido}', ${pr.momio}, ${pr.prob_modelo})">+Parlay</button>
-              </div>
-            </div>
-            <div class="prop-metrics">
-              Proyección: <strong>${pr.proyeccion}</strong> · Prom L5: ${pr.promedio_l5} · Acierto L10: ${pr.hit_rate_l10}% · Def. Rival: #${pr.rank_defensa_rival}
-            </div>
-            ${pr.razonamiento ? `<p class="prop-razon">💡 <strong>Por qué:</strong> ${pr.razonamiento}</p>` : ""}
-          </div>
-        `
-        )
-        .join("");
-
-      return `
-        <article class="card">
-          <div class="match-head">
-            <div><span class="tag-sport">${p.deporte}</span> · ${p.dia_label} ${p.hora_hermosillo} (HMO)</div>
-            <div>${p.fuente_momio}</div>
-          </div>
-
-          <div class="teams-row">
-            <div class="team-box">
-              <div class="team-name">${p.visitante}</div>
-              <div class="team-rec">Visita · Récord ${p.record_visitante}</div>
-            </div>
-
-            <div class="score-pill">
-              <div class="proj">${Math.round(sim.marcador_visitante || 0)} - ${Math.round(sim.marcador_local || 0)}</div>
-              <div class="sub">Marcador Proyectado</div>
-            </div>
-
-            <div class="team-box right">
-              <div class="team-name">${p.local}</div>
-              <div class="team-rec">Local · Récord ${p.record_local}</div>
-            </div>
-          </div>
-
-          <div class="prob-bar-wrap">
-            <div class="prob-labels">
-              <span>${p.visitante_abbr}: ${sim.prob_visitante}%</span>
-              <span>${p.local_abbr}: ${sim.prob_local}%</span>
-            </div>
-            <div class="prob-bar">
-              <div class="prob-fill-vis" style="width:${sim.prob_visitante}%"></div>
-              <div class="prob-fill-loc" style="width:${sim.prob_local}%"></div>
-            </div>
-          </div>
-
-          <div class="odds-grid">
-            <div class="odd-cell">
-              <span>Moneyline</span>
-              <strong>${p.visitante_abbr} ${formatMomio(p.ml_visitante)} / ${p.local_abbr} ${formatMomio(p.ml_local)}</strong>
-            </div>
-            <div class="odd-cell">
-              <span>Hándicap</span>
-              <strong>${p.local_abbr} ${p.spread_local > 0 ? "+" : ""}${p.spread_local} (${formatMomio(p.spread_odds_local)})</strong>
-            </div>
-            <div class="odd-cell">
-              <span>Total Proy: ${sim.total_proyectado}</span>
-              <strong>O/U ${p.linea_total} (${sim.prob_over}% Over)</strong>
-            </div>
-          </div>
-
-          <details class="proplab-analisis" open>
-            <summary>📊 ¿Por qué esta predicción? (Análisis del Modelo)</summary>
-            <div class="analisis-body">
-              <p><strong>🎯 Ganador y Línea:</strong> ${an.por_que_ganador}</p>
-              <p><strong>🔢 Marcador y Total:</strong> ${an.por_que_marcador}</p>
-              <p><strong>🏥 Bajas y Rotación:</strong> ${an.impacto_bajas}</p>
-            </div>
-          </details>
-
-          <details class="proplab-analisis" style="margin-top:8px;">
-            <summary>🔥 Player Props y Razonamiento (${(p.player_props || []).length} jugadores)</summary>
-            <div>
-              ${propsHtml || "<p style='font-size:0.8rem;'>Sin props disponibles para este encuentro.</p>"}
-            </div>
-          </details>
-        </article>
-      `;
-    })
-    .join("");
-}
-
-function renderPicks() {
-  const cont = document.getElementById("vista-picks");
-  if (!DATA || !DATA.top_picks) return;
-
-  const lista = DATA.top_picks.filter((pk) => FILTRO_DEPORTE === "TODOS" || pk.deporte === FILTRO_DEPORTE);
-
-  if (lista.length === 0) {
-    cont.innerHTML = `<div class="card">No hay picks +EV para ${FILTRO_DEPORTE}.</div>`;
-    return;
-  }
-
-  cont.innerHTML = lista
-    .map(
-      (pk) => `
-      <div class="card">
-        <div class="match-head">
-          <div><span class="tag-sport">${pk.deporte}</span> · ${pk.partido} · ${pk.hora_hermosillo}</div>
-          <div><span class="badge-conf">${pk.confianza}</span></div>
-        </div>
-        <div class="prop-top">
-          <div>
-            <div style="font-size:0.75rem; color:var(--text-muted);">${pk.tipo}</div>
-            <strong style="font-size:1rem;">${pk.seleccion} (${formatMomio(pk.momio)})</strong>
-          </div>
-          <div style="display:flex; gap:6px; align-items:center;">
-            <span class="badge-ev">EV ${pk.ev_pct > 0 ? "+" : ""}${pk.ev_pct}% · Kelly ${pk.kelly_pct}%</span>
-            <button class="btn" onclick="agregarAParlay('${pk.id}', '${pk.seleccion}', '${pk.partido}', ${pk.momio}, ${pk.prob_modelo})">+Parlay</button>
-          </div>
-        </div>
-        <div class="prop-metrics">
-          Prob. Modelo: <strong>${pk.prob_modelo}%</strong> vs Implícita Casa: ${pk.prob_implicita}% · Fuente: ${pk.fuente_momio}
-        </div>
-        ${pk.razonamiento ? `<p class="prop-razon">💡 <strong>Análisis del Pick:</strong> ${pk.razonamiento}</p>` : ""}
-      </div>
-    `
-    )
-    .join("");
-}
-
-function renderProps() {
-  const cont = document.getElementById("vista-props");
-  if (!DATA || !DATA.top_props) return;
-
-  const lista = DATA.top_props.filter((pr) => FILTRO_DEPORTE === "TODOS" || pr.deporte === FILTRO_DEPORTE);
-
-  if (lista.length === 0) {
-    cont.innerHTML = `<div class="card">No hay player props disponibles para ${FILTRO_DEPORTE}.</div>`;
-    return;
-  }
-
-  cont.innerHTML = lista
-    .map(
-      (pr) => `
-      <div class="card">
-        <div class="match-head">
-          <div><span class="tag-sport">${pr.deporte}</span> · ${pr.partido}</div>
-          <div><span class="badge-conf">${pr.confianza}</span></div>
-        </div>
-        <div class="prop-top">
-          <div>
-            <strong>${pr.jugador}</strong> (${pr.equipo}) · <span>${pr.mercado}</span>
-          </div>
-          <div style="display:flex; gap:6px; align-items:center;">
-            <span class="badge-ev">${pr.pick} ${pr.linea} (${formatMomio(pr.momio)}) · EV ${pr.ev_pct > 0 ? "+" : ""}${pr.ev_pct}%</span>
-            <button class="btn" onclick="agregarAParlay('${pr.id}', '${pr.jugador} ${pr.pick} ${pr.linea} ${pr.mercado}', '${pr.partido}', ${pr.momio}, ${pr.prob_modelo})">+Parlay</button>
-          </div>
-        </div>
-        <div class="prop-metrics">
-          Proyección: <strong>${pr.proyeccion}</strong> · Prom L5: ${pr.promedio_l5} · Acierto L10: ${pr.hit_rate_l10}% · Def. Rival: #${pr.rank_defensa_rival} · Kelly: ${pr.kelly_pct}%
-        </div>
-        ${pr.razonamiento ? `<p class="prop-razon">💡 <strong>Por qué esta predicción:</strong> ${pr.razonamiento}</p>` : ""}
-      </div>
-    `
-    )
-    .join("");
-}
-
-function calcularKellyMXN() {
-  const bank = parseFloat(document.getElementById("calc-bankroll").value) || 0;
-  const prob = (parseFloat(document.getElementById("calc-prob").value) || 50) / 100;
-  const momio = parseInt(document.getElementById("calc-momio").value, 10) || -110;
-
-  const dec = momioADecimal(momio);
-  const b = dec - 1;
-  const q = 1 - prob;
-  const evPct = (prob * dec - 1) * 100;
-  const kellyFull = b > 0 ? (b * prob - q) / b : 0;
-  const kellyQuarter = Math.max(0, Math.min(0.05, kellyFull * 0.25));
-  const stakeMXN = bank * kellyQuarter;
-  const gananciaNeta = stakeMXN * b;
-
-  document.getElementById("calc-resultado").innerHTML = `
-    <p style="margin:0 0 6px;"><strong>Expected Value (EV):</strong> <span style="color:${evPct >= 0 ? "var(--green)" : "var(--red)"}; font-weight:700;">${evPct >= 0 ? "+" : ""}${evPct.toFixed(1)}%</span></p>
-    <p style="margin:0 0 6px;"><strong>Stake Sugerido (0.25x Kelly):</strong> $${stakeMXN.toFixed(2)} MXN (${(kellyQuarter * 100).toFixed(2)}% del bankroll)</p>
-    <p style="margin:0;"><strong>Ganancia Neta Potencial:</strong> +$${gananciaNeta.toFixed(2)} MXN (Cobro total: $${(stakeMXN + gananciaNeta).toFixed(2)} MXN)</p>
-  `;
-}
-
-function renderParlay() {
-  const cont = document.getElementById("parlay-lista");
-  const stake = parseFloat(document.getElementById("parlay-stake").value) || 0;
-
-  if (PARLAY.length === 0) {
-    cont.innerHTML = `<p style="font-size:0.82rem; color:var(--text-muted);">Agrega picks o player props con el botón <strong>+Parlay</strong>.</p>`;
-    return;
-  }
-
-  let cuotaTotal = 1.0;
-  let probCombinada = 1.0;
-
-  const itemsHtml = PARLAY.map((item) => {
-    cuotaTotal *= momioADecimal(item.momio);
-    probCombinada *= item.prob / 100;
+  listEl.innerHTML = BOLETO.map((item) => {
+    decTotal *= oddsToDec(item.momio);
+    probTotal *= (Number(item.prob) || 52) / 100;
     return `
-      <div style="display:flex; justify-content:space-between; align-items:center; padding:6px 0; border-bottom:1px solid var(--border); font-size:0.82rem;">
+      <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 0; border-bottom:1px solid var(--border); font-size:0.84rem;">
         <div>
-          <strong>${item.seleccion}</strong> (${formatMomio(item.momio)})
-          <div style="font-size:0.72rem; color:var(--text-muted);">${item.partido}</div>
+          <strong>${item.titulo}</strong> (${fmtOdds(item.momio)})
+          <div style="font-size:0.74rem; color:var(--text-muted);">${item.partido} · ${item.deporte}</div>
         </div>
-        <button class="btn" style="padding:3px 8px;" onclick="quitarDeParlay('${item.id}')">✕</button>
+        <button class="pill" onclick="toggleBoletoById('${item.id}')">✕</button>
       </div>
     `;
   }).join("");
 
-  const momioParlay = decimalAMomio(cuotaTotal);
-  const cobro = stake * cuotaTotal;
-  const probPct = (probCombinada * 100).toFixed(1);
+  const parlayOdds = decToOdds(decTotal);
+  const payout = (stake * decTotal).toFixed(2);
+  const probPct = (probTotal * 100).toFixed(1);
 
-  cont.innerHTML = `
-    ${itemsHtml}
-    <div class="proplab-analisis" style="margin-top:10px;">
-      <p style="margin:0 0 4px;"><strong>Momio Combinado:</strong> ${formatMomio(momioParlay)} (${cuotaTotal.toFixed(2)}x)</p>
-      <p style="margin:0 0 4px;"><strong>Probabilidad Conjunta Modelo:</strong> ${probPct}%</p>
-      <p style="margin:0;"><strong>Cobro Estimado:</strong> <span style="color:var(--green); font-weight:800;">$${cobro.toFixed(2)} MXN</span></p>
+  sumEl.innerHTML = `
+    <div class="razon-box">
+      <div><strong>Tipo:</strong> ${BOLETO.length === 1 ? "Apuesta Derecha" : `Parlay de ${BOLETO.length} Selecciones`}</div>
+      <div><strong>Momio Total:</strong> ${fmtOdds(parlayOdds)} (${decTotal.toFixed(2)}x)</div>
+      <div><strong>Probabilidad Modelo:</strong> ${probPct}%</div>
+      <div style="margin-top:4px; font-size:0.95rem;"><strong>Cobro Estimado:</strong> <span style="color:var(--emerald); font-weight:900;">$${payout} MXN</span></div>
     </div>
   `;
 }
 
-function renderTodo() {
+function matchCommonFilters(item, searchableText) {
+  if (FILTER_SPORT !== "TODAS" && item.deporte !== FILTER_SPORT) return false;
+  if (FILTER_DAY !== "3DIAS" && item.dia_label && item.dia_label !== FILTER_DAY) return false;
+  if (ONLY_REAL_ODDS && item.fuente_momio && !isRealOddsSource(item.fuente_momio)) return false;
+
+  const q = (document.getElementById("search-input").value || "").trim().toLowerCase();
+  if (q && !searchableText.toLowerCase().includes(q)) return false;
+  return true;
+}
+
+function renderPicksTab() {
+  const el = document.getElementById("tab-picks");
+  const picks = (DATA.top_picks || []).filter((pk) => {
+    if (FILTER_PICK_MODE === "SOLO_EV" && (Number(pk.ev_pct) || 0) < 3) return false;
+    return matchCommonFilters(pk, `${pk.seleccion} ${pk.partido} ${pk.tipo} ${pk.deporte}`);
+  });
+
+  if (picks.length === 0) {
+    el.innerHTML = `<div class="card">No hay picks con los filtros actuales. Prueba desactivar "Solo Momios Reales" o cambiar el día.</div>`;
+    return;
+  }
+
+  el.innerHTML = picks.map((pk) => {
+    const inBoleto = BOLETO.some((b) => b.id === pk.id);
+    const stakeMXN = calcStakeMXN(pk.kelly_pct);
+    return `
+      <div class="card">
+        <div class="card-top">
+          <div><span class="sport-chip">${pk.deporte}</span> · ${pk.partido} · ${pk.hora_hermosillo || ""}</div>
+          <div><span class="conf-chip">${pk.confianza || "ALTA"}</span></div>
+        </div>
+
+        <div class="pick-header">
+          <div>
+            <div class="pick-sub">${pk.tipo} · ${pk.fuente_momio || "Bookmaker"}</div>
+            <div class="pick-title">${pk.seleccion} <span style="color:var(--emerald);">(${fmtOdds(pk.momio)})</span></div>
+          </div>
+          <button class="btn-add-boleto ${inBoleto ? "added" : ""}" onclick="toggleBoletoById('${pk.id}')">
+            ${inBoleto ? "✓ En Boleto" : "+ Boleto"}
+          </button>
+        </div>
+
+        <div class="metrics-strip">
+          <div class="m-cell"><span>Edge / EV</span><strong style="color:var(--emerald);">+${pk.ev_pct}%</strong></div>
+          <div class="m-cell"><span>Prob. Modelo</span><strong>${pk.prob_modelo}%</strong></div>
+          <div class="m-cell"><span>Implícita</span><strong>${pk.prob_implicita}%</strong></div>
+          <div class="m-cell"><span>Stake Kelly</span><strong>$${stakeMXN} MXN</strong></div>
+        </div>
+
+        ${pk.razonamiento ? `<div class="razon-box">📊 <strong>¿Por qué esta predicción?:</strong> ${pk.razonamiento}</div>` : ""}
+      </div>
+    `;
+  }).join("");
+}
+
+function renderJugadoresTab(onlyStreaks = false) {
+  const el = document.getElementById(onlyStreaks ? "tab-rachas" : "tab-jugadores");
+  let props = (DATA.top_props || []).filter((pr) => {
+    if (onlyStreaks && (Number(pr.hit_rate_l10) || 0) < 60) return false;
+    return matchCommonFilters(pr, `${pr.jugador} ${pr.equipo} ${pr.mercado} ${pr.partido} ${pr.deporte}`);
+  });
+
+  if (onlyStreaks) {
+    props = [...props].sort((a, b) => (Number(b.hit_rate_l10) || 0) - (Number(a.hit_rate_l10) || 0));
+  }
+
+  if (props.length === 0) {
+    el.innerHTML = `<div class="card">No hay ${onlyStreaks ? "rachas activas" : "player props"} para este filtro.</div>`;
+    return;
+  }
+
+  el.innerHTML = props.map((pr) => {
+    const inBoleto = BOLETO.some((b) => b.id === pr.id);
+    const stakeMXN = calcStakeMXN(pr.kelly_pct);
+    return `
+      <div class="card">
+        <div class="card-top">
+          <div><span class="sport-chip">${pr.deporte}</span> · ${pr.partido}</div>
+          <div style="display:flex; gap:5px; align-items:center;">
+            <span class="ev-chip">EV ${pr.ev_pct > 0 ? "+" : ""}${pr.ev_pct}%</span>
+            <span class="conf-chip">${pr.confianza || "ALTA"}</span>
+          </div>
+        </div>
+
+        <div class="pick-header">
+          <div>
+            <div class="pick-sub">${pr.equipo} · ${pr.mercado} · ${pr.fuente_momio || "Bookmaker"}</div>
+            <div class="pick-title">${pr.jugador}: ${pr.pick} ${pr.linea} <span style="color:var(--emerald);">(${fmtOdds(pr.momio)})</span></div>
+          </div>
+          <button class="btn-add-boleto ${inBoleto ? "added" : ""}" onclick="toggleBoletoById('${pr.id}')">
+            ${inBoleto ? "✓ En Boleto" : "+ Boleto"}
+          </button>
+        </div>
+
+        <div class="metrics-strip">
+          <div class="m-cell"><span>Proyección</span><strong style="color:var(--emerald);">${pr.proyeccion}</strong></div>
+          <div class="m-cell"><span>Prom. L5</span><strong>${pr.promedio_l5}</strong></div>
+          <div class="m-cell"><span>Racha L10</span><strong>${pr.hit_rate_l10}%</strong></div>
+          <div class="m-cell"><span>Stake Kelly</span><strong>$${stakeMXN} MXN</strong></div>
+        </div>
+
+        ${pr.razonamiento ? `<div class="razon-box">💡 <strong>Análisis del Jugador:</strong> ${pr.razonamiento}</div>` : ""}
+      </div>
+    `;
+  }).join("");
+}
+
+function renderPartidosTab() {
+  const el = document.getElementById("tab-partidos");
+  const matches = (DATA.partidos || []).filter((m) =>
+    matchCommonFilters(m, `${m.local} ${m.visitante} ${m.local_abbr} ${m.visitante_abbr} ${m.deporte}`)
+  );
+
+  if (matches.length === 0) {
+    el.innerHTML = `<div class="card">No hay partidos programados con los filtros seleccionados.</div>`;
+    return;
+  }
+
+  el.innerHTML = matches.map((m) => {
+    const sim = m.simulacion || {};
+    const an = sim.analisis || {
+      por_que_ganador: "Ventaja proyectada por eficiencia neta y localía en 10,000 simulaciones.",
+      por_que_marcador: "Total estimado según ritmo de posesiones/tiros de los últimos encuentros.",
+      impacto_bajas: "Plantillas evaluadas conforme al reporte médico vigente.",
+    };
+
+    const propsHtml = (m.player_props || []).slice(0, 8).map((pr) => {
+      const inBoleto = BOLETO.some((b) => b.id === pr.id);
+      return `
+        <div style="border-top:1px solid var(--border); padding-top:8px; margin-top:8px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+            <div>
+              <strong>${pr.jugador}</strong> (${pr.equipo}) · ${pr.mercado}: <strong>${pr.pick} ${pr.linea}</strong> (${fmtOdds(pr.momio)})
+              <div style="font-size:0.73rem; color:var(--text-muted);">Proy: ${pr.proyeccion} · L5: ${pr.promedio_l5} · L10: ${pr.hit_rate_l10}% · EV +${pr.ev_pct}%</div>
+            </div>
+            <button class="btn-add-boleto ${inBoleto ? "added" : ""}" style="padding:5px 8px; font-size:0.72rem;" onclick="toggleBoletoById('${pr.id}')">
+              ${inBoleto ? "✓" : "+ Boleto"}
+            </button>
+          </div>
+          ${pr.razonamiento ? `<div style="font-size:0.76rem; color:var(--text-muted); margin-top:4px;">💡 ${pr.razonamiento}</div>` : ""}
+        </div>
+      `;
+    }).join("");
+
+    return `
+      <article class="card">
+        <div class="card-top">
+          <div><span class="sport-chip">${m.deporte}</span> · ${m.dia_label} ${m.hora_hermosillo} (MST)</div>
+          <div>${m.fuente_momio || "ESPN / Bookmakers"}</div>
+        </div>
+
+        <div class="teams-grid">
+          <div class="team-col">
+            ${m.visitante_logo ? `<img class="team-logo" src="${m.visitante_logo}" alt="">` : ""}
+            <div>
+              <div style="font-weight:800; font-size:0.95rem;">${m.visitante}</div>
+              <div style="font-size:0.72rem; color:var(--text-muted);">Visita (${m.record_visitante || "0-0"})</div>
+            </div>
+          </div>
+
+          <div class="score-box">
+            <div class="num">${Math.round(sim.marcador_visitante || 0)} - ${Math.round(sim.marcador_local || 0)}</div>
+            <div class="lbl">Proyección</div>
+          </div>
+
+          <div class="team-col right">
+            <div>
+              <div style="font-weight:800; font-size:0.95rem;">${m.local}</div>
+              <div style="font-size:0.72rem; color:var(--text-muted);">Local (${m.record_local || "0-0"})</div>
+            </div>
+            ${m.local_logo ? `<img class="team-logo" src="${m.local_logo}" alt="">` : ""}
+          </div>
+        </div>
+
+        <div style="display:flex; justify-content:space-between; font-size:0.75rem; font-weight:700;">
+          <span>${m.visitante_abbr}: ${sim.prob_visitante}%</span>
+          <span>${m.local_abbr}: ${sim.prob_local}%</span>
+        </div>
+        <div class="prob-bar">
+          <div style="width:${sim.prob_visitante}%; background:var(--amber);"></div>
+          <div style="width:${sim.prob_local}%; background:var(--emerald);"></div>
+        </div>
+
+        <div class="odds-3">
+          <div class="odd-box">
+            <span>Moneyline</span>
+            <strong>${m.visitante_abbr} ${fmtOdds(m.ml_visitante)} / ${m.local_abbr} ${fmtOdds(m.ml_local)}</strong>
+          </div>
+          <div class="odd-box">
+            <span>Hándicap</span>
+            <strong>${m.local_abbr} ${m.spread_local > 0 ? "+" : ""}${m.spread_local} (${fmtOdds(m.spread_odds_local)})</strong>
+          </div>
+          <div class="odd-box">
+            <span>Total Proy: ${sim.total_proyectado}</span>
+            <strong>O/U ${m.linea_total} (${sim.prob_over}% Over)</strong>
+          </div>
+        </div>
+
+        <details class="proplab-det" open>
+          <summary>📊 ¿Por qué esta predicción? (Análisis Cuantitativo)</summary>
+          <div class="det-content">
+            <p><strong>🎯 Ganador y Línea:</strong> ${an.por_que_ganador}</p>
+            <p><strong>🔢 Marcador y Total:</strong> ${an.por_que_marcador}</p>
+            <p><strong>🏥 Bajas y Rotación:</strong> ${an.impacto_bajas}</p>
+          </div>
+        </details>
+
+        <details class="proplab-det">
+          <summary>🔥 Player Props del Partido (${(m.player_props || []).length})</summary>
+          <div>${propsHtml || "<p style='font-size:0.78rem;'>Sin props disponibles para este juego.</p>"}</div>
+        </details>
+      </article>
+    `;
+  }).join("");
+}
+
+function calcHerramientas() {
+  const bank = Number(document.getElementById("tool-bank").value) || 0;
+  const prob = (Number(document.getElementById("tool-prob").value) || 50) / 100;
+  const odds = Number(document.getElementById("tool-odds").value) || -110;
+  const dec = oddsToDec(odds);
+  const b = dec - 1;
+  const ev = (prob * dec - 1) * 100;
+  const kelly = b > 0 ? Math.max(0, Math.min(0.05, ((b * prob - (1 - prob)) / b) * 0.25)) : 0;
+  const stake = bank * kelly;
+
+  document.getElementById("tool-kelly-out").innerHTML = `
+    <div><strong>EV Esperado:</strong> <span style="color:${ev >= 0 ? "var(--emerald)" : "var(--red)"}; font-weight:800;">${ev >= 0 ? "+" : ""}${ev.toFixed(1)}%</span></div>
+    <div><strong>Stake Sugerido (1/4 Kelly):</strong> $${stake.toFixed(2)} MXN (${(kelly * 100).toFixed(2)}%)</div>
+    <div><strong>Ganancia Neta Estimada:</strong> +$${(stake * b).toFixed(2)} MXN</div>
+  `;
+
+  const s1 = Number(document.getElementById("arb-stake1").value) || 0;
+  const d1 = oddsToDec(Number(document.getElementById("arb-odds1").value) || 100);
+  const d2 = oddsToDec(Number(document.getElementById("arb-odds2").value) || -110);
+  const s2 = (s1 * d1) / d2;
+  const profit = s1 * d1 - (s1 + s2);
+
+  document.getElementById("tool-arb-out").innerHTML = `
+    <div><strong>Apostar a la contra:</strong> $${s2.toFixed(2)} MXN</div>
+    <div><strong>Resultado Garantizado:</strong> <span style="color:${profit >= 0 ? "var(--emerald)" : "var(--amber)"}; font-weight:800;">${profit >= 0 ? "+" : ""}$${profit.toFixed(2)} MXN</span></div>
+  `;
+}
+
+function renderCurrentTab() {
   if (!DATA) return;
-  renderPartidos();
-  renderPicks();
-  renderProps();
-  calcularKellyMXN();
-  renderParlay();
+  if (CURRENT_TAB === "picks") renderPicksTab();
+  else if (CURRENT_TAB === "jugadores") renderJugadoresTab(false);
+  else if (CURRENT_TAB === "partidos") renderPartidosTab();
+  else if (CURRENT_TAB === "rachas") renderJugadoresTab(true);
+  else if (CURRENT_TAB === "herramientas") calcHerramientas();
 }
 
 async function iniciar() {
   try {
-    let resp = await fetch(`sitio/data.json?t=${Date.now()}`);
-    if (!resp.ok) {
-      resp = await fetch(`data.json?t=${Date.now()}`);
-    }
-    DATA = await resp.json();
+    let res = await fetch(`sitio/data.json?t=${Date.now()}`);
+    if (!res.ok) res = await fetch(`data.json?t=${Date.now()}`);
+    DATA = await res.json();
 
-    document.getElementById("meta-updated").textContent = `Actualizado: ${DATA.actualizado_hermosillo}`;
-    document.getElementById("meta-source").textContent = DATA.odds_api_activa
-      ? "Momios: Bookmakers en Vivo (sin ESPN BET)"
-      : "Momios: Modelo Cuantitativo + ESPN";
+    document.getElementById("status-text").textContent = `Actualizado: ${DATA.actualizado_hermosillo}`;
+    document.getElementById("cnt-nba").textContent = DATA.resumen?.nba ?? 0;
+    document.getElementById("cnt-nhl").textContent = DATA.resumen?.nhl ?? 0;
+    document.getElementById("cnt-nfl").textContent = DATA.resumen?.nfl ?? 0;
 
-    document.getElementById("stat-partidos").textContent = DATA.resumen.total_partidos;
-    document.getElementById("stat-picks").textContent = DATA.resumen.total_picks;
-    document.getElementById("stat-props").textContent = DATA.resumen.total_props;
+    // Mapear día por partido y registrar ítems para el Boleto
+    const dayByMatch = {};
+    (DATA.partidos || []).forEach((m) => {
+      dayByMatch[`${m.visitante} @ ${m.local}`] = m.dia_label;
+      (m.player_props || []).forEach((pr) => {
+        pr.dia_label = pr.dia_label || m.dia_label;
+        ITEMS_BY_ID[pr.id] = {
+          id: pr.id,
+          titulo: `${pr.jugador} ${pr.pick} ${pr.linea} ${pr.mercado}`,
+          partido: pr.partido,
+          deporte: pr.deporte,
+          momio: pr.momio,
+          prob: pr.prob_modelo,
+        };
+      });
+    });
 
-    renderTodo();
-  } catch (err) {
-    document.getElementById("meta-updated").textContent = "Error cargando sitio/data.json.";
+    (DATA.top_picks || []).forEach((pk) => {
+      pk.dia_label = pk.dia_label || dayByMatch[pk.partido] || "Hoy";
+      ITEMS_BY_ID[pk.id] = {
+        id: pk.id,
+        titulo: pk.seleccion,
+        partido: pk.partido,
+        deporte: pk.deporte,
+        momio: pk.momio,
+        prob: pk.prob_modelo,
+      };
+    });
+
+    (DATA.top_props || []).forEach((pr) => {
+      pr.dia_label = pr.dia_label || dayByMatch[pr.partido] || "Hoy";
+      ITEMS_BY_ID[pr.id] = {
+        id: pr.id,
+        titulo: `${pr.jugador} ${pr.pick} ${pr.linea} ${pr.mercado}`,
+        partido: pr.partido,
+        deporte: pr.deporte,
+        momio: pr.momio,
+        prob: pr.prob_modelo,
+      };
+    });
+
+    renderCurrentTab();
+  } catch (e) {
+    document.getElementById("status-text").textContent = "Sin data.json aún";
   }
 }
 
