@@ -4,10 +4,27 @@ import random
 N_SIMS = 10000
 
 
+def _safe_float(val, default):
+    try:
+        return float(val) if val is not None else float(default)
+    except Exception:
+        return float(default)
+
+
+def fmt_momio(odds):
+    try:
+        val = int(round(float(odds)))
+        return f"{val:+d}"
+    except Exception:
+        return "-110"
+
+
 def american_to_decimal(odds):
     if odds is None or odds == 0:
         return 1.909
-    o = float(odds)
+    o = _safe_float(odds, -110.0)
+    if o == 0:
+        return 1.909
     return 1.0 + (o / 100.0) if o > 0 else 1.0 + (100.0 / abs(o))
 
 
@@ -34,7 +51,9 @@ def estimar_momios_modelo(prob_local_pct, diff_marcador, deporte):
 def implied_probability(odds):
     if odds is None or odds == 0:
         return 52.38
-    o = float(odds)
+    o = _safe_float(odds, -110.0)
+    if o == 0:
+        return 52.38
     if o > 0:
         return round((100.0 / (o + 100.0)) * 100.0, 2)
     return round((abs(o) / (abs(o) + 100.0)) * 100.0, 2)
@@ -100,8 +119,8 @@ def _sample_poisson(lam):
 
 
 def _formatear_parciales_comparativa(st_vis, st_loc, vis_abbr, loc_abbr):
-    p_vis = st_vis.get("parciales", [])
-    p_loc = st_loc.get("parciales", [])
+    p_vis = st_vis.get("parciales") or []
+    p_loc = st_loc.get("parciales") or []
     if not p_vis or not p_loc:
         return "Parciales por periodo aún sin muestra suficiente en temporada."
     segmentos = []
@@ -116,11 +135,11 @@ def _formatear_parciales_comparativa(st_vis, st_loc, vis_abbr, loc_abbr):
 def _construir_veredicto_valor(partido, prob_loc, prob_vis, prob_sp_loc, prob_sp_vis, prob_over, prob_under, total_proy):
     loc_abbr = partido["local_abbr"]
     vis_abbr = partido["visitante_abbr"]
-    ml_l = partido.get("ml_local", -110)
-    ml_v = partido.get("ml_visitante", -110)
-    sp_l = float(partido.get("spread_local", 0.0))
-    sp_odds = partido.get("spread_odds_local", -110)
-    linea_tot = float(partido.get("linea_total", total_proy))
+    ml_l = _safe_float(partido.get("ml_local"), -110)
+    ml_v = _safe_float(partido.get("ml_visitante"), -110)
+    sp_l = _safe_float(partido.get("spread_local"), 0.0)
+    sp_odds = _safe_float(partido.get("spread_odds_local"), -110)
+    linea_tot = _safe_float(partido.get("linea_total"), total_proy)
 
     nv_loc, nv_vis = no_vig_probabilities(ml_l, ml_v)
     ev_ml_l, edge_ml_l, _ = calcular_ev_y_kelly(prob_loc, ml_l, nv_loc)
@@ -133,9 +152,9 @@ def _construir_veredicto_valor(partido, prob_loc, prob_vis, prob_sp_loc, prob_sp
     ev_un, edge_un, _ = calcular_ev_y_kelly(prob_under, -110)
 
     candidatos = [
-        (f"Moneyline {loc_abbr} ({ml_l:+d})", prob_loc, nv_loc, edge_ml_l, ev_ml_l),
-        (f"Moneyline {vis_abbr} ({ml_v:+d})", prob_vis, nv_vis, edge_ml_v, ev_ml_v),
-        (f"Hándicap {loc_abbr} {sp_l:+.1f} ({sp_odds:+d})", prob_sp_loc, 52.38, edge_sp_l, ev_sp_l),
+        (f"Moneyline {loc_abbr} ({fmt_momio(ml_l)})", prob_loc, nv_loc, edge_ml_l, ev_ml_l),
+        (f"Moneyline {vis_abbr} ({fmt_momio(ml_v)})", prob_vis, nv_vis, edge_ml_v, ev_ml_v),
+        (f"Hándicap {loc_abbr} {sp_l:+.1f} ({fmt_momio(sp_odds)})", prob_sp_loc, 52.38, edge_sp_l, ev_sp_l),
         (f"Hándicap {vis_abbr} {-sp_l:+.1f} (-110)", prob_sp_vis, 52.38, edge_sp_v, ev_sp_v),
         (f"Over {linea_tot} (-110)", prob_over, 52.38, edge_ov, ev_ov),
         (f"Under {linea_tot} (-110)", prob_under, 52.38, edge_un, ev_un),
@@ -156,41 +175,41 @@ def _construir_veredicto_valor(partido, prob_loc, prob_vis, prob_sp_loc, prob_sp
 
 
 def simular_nba(partido):
-    st_loc = partido.get("stats_local", {})
-    st_vis = partido.get("stats_visitante", {})
+    st_loc = partido.get("stats_local") or {}
+    st_vis = partido.get("stats_visitante") or {}
     loc_abbr = partido["local_abbr"]
     vis_abbr = partido["visitante_abbr"]
 
-    pf_loc_temp = float(st_loc.get("pts_favor", 114.0))
-    pa_loc_temp = float(st_loc.get("pts_contra", 113.5))
-    pf_vis_temp = float(st_vis.get("pts_favor", 113.5))
-    pa_vis_temp = float(st_vis.get("pts_contra", 114.0))
+    pf_loc_temp = _safe_float(st_loc.get("pts_favor"), 114.0)
+    pa_loc_temp = _safe_float(st_loc.get("pts_contra"), 113.5)
+    pf_vis_temp = _safe_float(st_vis.get("pts_favor"), 113.5)
+    pa_vis_temp = _safe_float(st_vis.get("pts_contra"), 114.0)
 
-    pf_loc_l5 = float(st_loc.get("pts_favor_l5", pf_loc_temp))
-    pa_loc_l5 = float(st_loc.get("pts_contra_l5", pa_loc_temp))
-    pf_vis_l5 = float(st_vis.get("pts_favor_l5", pf_vis_temp))
-    pa_vis_l5 = float(st_vis.get("pts_contra_l5", pa_vis_temp))
+    pf_loc_l5 = _safe_float(st_loc.get("pts_favor_l5"), pf_loc_temp)
+    pa_loc_l5 = _safe_float(st_loc.get("pts_contra_l5"), pa_loc_temp)
+    pf_vis_l5 = _safe_float(st_vis.get("pts_favor_l5"), pf_vis_temp)
+    pa_vis_l5 = _safe_float(st_vis.get("pts_contra_l5"), pa_vis_temp)
 
-    pf_loc_l10 = float(st_loc.get("pts_favor_l10", pf_loc_temp))
-    pf_vis_l10 = float(st_vis.get("pts_favor_l10", pf_vis_temp))
+    pf_loc_l10 = _safe_float(st_loc.get("pts_favor_l10"), pf_loc_temp)
+    pf_vis_l10 = _safe_float(st_vis.get("pts_favor_l10"), pf_vis_temp)
 
-    pf_loc_casa = float(st_loc.get("pts_favor_local", pf_loc_temp))
-    pf_vis_fuera = float(st_vis.get("pts_favor_visita", pf_vis_temp))
+    pf_loc_casa = _safe_float(st_loc.get("pts_favor_local"), pf_loc_temp)
+    pf_vis_fuera = _safe_float(st_vis.get("pts_favor_visita"), pf_vis_temp)
 
     ataque_loc = pf_loc_temp * 0.45 + pf_loc_l5 * 0.30 + pf_loc_casa * 0.25
     defensa_loc = pa_loc_temp * 0.65 + pa_loc_l5 * 0.35
     ataque_vis = pf_vis_temp * 0.45 + pf_vis_l5 * 0.30 + pf_vis_fuera * 0.25
     defensa_vis = pa_vis_temp * 0.65 + pa_vis_l5 * 0.35
 
-    pace_loc = float(st_loc.get("pace", 99.6))
-    pace_vis = float(st_vis.get("pace", 99.6))
+    pace_loc = _safe_float(st_loc.get("pace"), 99.6)
+    pace_vis = _safe_float(st_vis.get("pace"), 99.6)
     pace_base = (pace_loc + pace_vis) / 2.0
 
     b2b_loc = bool(st_loc.get("back_to_back", False))
     b2b_vis = bool(st_vis.get("back_to_back", False))
 
-    bajas_loc = st_loc.get("bajas_clave", [])
-    bajas_vis = st_vis.get("bajas_clave", [])
+    bajas_loc = st_loc.get("bajas_clave") or []
+    bajas_vis = st_vis.get("bajas_clave") or []
     penal_bajas_loc = min(6.5, len(bajas_loc) * 2.1)
     penal_bajas_vis = min(6.5, len(bajas_vis) * 2.1)
     penal_b2b_loc = 1.6 if b2b_loc else 0.0
@@ -205,8 +224,8 @@ def simular_nba(partido):
     exp_loc = max(92.0, min(142.0, exp_loc))
     exp_vis = max(90.0, min(140.0, exp_vis))
 
-    spread_loc = float(partido.get("spread_local", 0.0))
-    linea_total = float(partido.get("linea_total", round(exp_loc + exp_vis, 1)))
+    spread_loc = _safe_float(partido.get("spread_local"), 0.0)
+    linea_total = _safe_float(partido.get("linea_total"), round(exp_loc + exp_vis, 1))
 
     gana_loc = 0
     cubre_loc = 0
@@ -257,7 +276,6 @@ def simular_nba(partido):
     fav_nombre = partido["local"] if diff_med >= 0 else partido["visitante"]
     fav_prob = prob_loc if diff_med >= 0 else prob_vis
 
-    # Construir los 6 factores analíticos detallados
     f1_forma = (
         f"{fav_nombre} llega como favorito en el {fav_prob}% de las 10,000 simulaciones con margen proyectado de {abs(diff_med):+.1f} pts. "
         f"{vis_abbr} ({partido.get('record_visitante', '0-0')}, racha {st_vis.get('racha', '-')}) promedia {pf_vis_temp:.1f} pts a favor y {pa_vis_temp:.1f} en contra "
@@ -268,7 +286,7 @@ def simular_nba(partido):
 
     ritmo_desc = "ritmo acelerado de transición" if pace_base >= 101.0 else ("ritmo controlado de media cancha" if pace_base <= 97.5 else "ritmo equilibrado")
     f2_tactica = (
-        f"Se proyecta un {ritmo_desc} de {pace_base:.1f} posesiones ({vis_abbr} {pace_loc if False else pace_vis:.1f} vs {loc_abbr} {pace_loc:.1f}). "
+        f"Se proyecta un {ritmo_desc} de {pace_base:.1f} posesiones ({vis_abbr} {pace_vis:.1f} vs {loc_abbr} {pace_loc:.1f}). "
         f"En eficiencia pura, {vis_abbr} presenta OffRtg {st_vis.get('off_rtg', 114.0)} y DefRtg {st_vis.get('def_rtg', 114.0)} (Net {st_vis.get('net_rtg', '+0.0')}) "
         f"con {st_vis.get('efg_pct', 54.0)}% eFG y {st_vis.get('three_pct', 36.0)}% en triples; mientras {loc_abbr} opera con OffRtg {st_loc.get('off_rtg', 114.0)} "
         f"y DefRtg {st_loc.get('def_rtg', 114.0)} (Net {st_loc.get('net_rtg', '+0.0')}), {st_loc.get('efg_pct', 54.0)}% eFG y {st_loc.get('three_pct', 36.0)}% en triples."
@@ -297,9 +315,9 @@ def simular_nba(partido):
     )
     f4_bajas = ". ".join(detalles_bajas)
 
-    h2h = partido.get("h2h", {})
+    h2h = partido.get("h2h") or {}
     h2h_serie = h2h.get("serie", "Sin duelos previos esta temporada")
-    h2h_juegos = h2h.get("juegos", [])
+    h2h_juegos = h2h.get("juegos") or []
     h2h_detalle = (
         " (" + "; ".join(f"{j['fecha']}: {j['marcador']}, tot {j['total']}" for j in h2h_juegos[-3:]) + ")"
         if h2h_juegos else ""
@@ -330,7 +348,6 @@ def simular_nba(partido):
             "bajas_fatiga_entorno": f4_bajas,
             "h2h_y_parciales": f5_h2h,
             "veredicto_valor": f6_veredicto,
-            # Compatibilidad con campos anteriores
             "por_que_ganador": f1_forma,
             "por_que_marcador": f3_simulacion,
             "impacto_bajas": f4_bajas,
@@ -339,31 +356,31 @@ def simular_nba(partido):
 
 
 def simular_nhl(partido):
-    st_loc = partido.get("stats_local", {})
-    st_vis = partido.get("stats_visitante", {})
+    st_loc = partido.get("stats_local") or {}
+    st_vis = partido.get("stats_visitante") or {}
     loc_abbr = partido["local_abbr"]
     vis_abbr = partido["visitante_abbr"]
 
-    gf_loc = float(st_loc.get("pts_favor", 3.05))
-    ga_loc = float(st_loc.get("pts_contra", 2.95))
-    gf_vis = float(st_vis.get("pts_favor", 2.95))
-    ga_vis = float(st_vis.get("pts_contra", 3.05))
+    gf_loc = _safe_float(st_loc.get("pts_favor"), 3.05)
+    ga_loc = _safe_float(st_loc.get("pts_contra"), 2.95)
+    gf_vis = _safe_float(st_vis.get("pts_favor"), 2.95)
+    ga_vis = _safe_float(st_vis.get("pts_contra"), 3.05)
 
-    gf_loc_l5 = float(st_loc.get("pts_favor_l5", gf_loc))
-    pa_loc_l5 = float(st_loc.get("pts_contra_l5", ga_loc))
-    gf_vis_l5 = float(st_vis.get("pts_favor_l5", gf_vis))
-    pa_vis_l5 = float(st_vis.get("pts_contra_l5", ga_vis))
+    gf_loc_l5 = _safe_float(st_loc.get("pts_favor_l5"), gf_loc)
+    pa_loc_l5 = _safe_float(st_loc.get("pts_contra_l5"), ga_loc)
+    gf_vis_l5 = _safe_float(st_vis.get("pts_favor_l5"), gf_vis)
+    pa_vis_l5 = _safe_float(st_vis.get("pts_contra_l5"), ga_vis)
 
-    pp_loc = float(st_loc.get("pp_pct", 21.0))
-    pk_loc = float(st_loc.get("pk_pct", 80.0))
-    pp_vis = float(st_vis.get("pp_pct", 20.5))
-    pk_vis = float(st_vis.get("pk_pct", 79.5))
+    pp_loc = _safe_float(st_loc.get("pp_pct"), 21.0)
+    pk_loc = _safe_float(st_loc.get("pk_pct"), 80.0)
+    pp_vis = _safe_float(st_vis.get("pp_pct"), 20.5)
+    pk_vis = _safe_float(st_vis.get("pk_pct"), 79.5)
 
-    sog_loc = float(st_loc.get("tiros_juego", 30.0))
-    sog_vis = float(st_vis.get("tiros_juego", 29.8))
+    sog_loc = _safe_float(st_loc.get("tiros_juego"), 30.0)
+    sog_vis = _safe_float(st_vis.get("tiros_juego"), 29.8)
 
-    sv_loc = float(st_loc.get("portero_sv_pct", 0.906))
-    sv_vis = float(st_vis.get("portero_sv_pct", 0.905))
+    sv_loc = _safe_float(st_loc.get("portero_sv_pct"), 0.906)
+    sv_vis = _safe_float(st_vis.get("portero_sv_pct"), 0.905)
 
     ataque_loc = gf_loc * 0.65 + gf_loc_l5 * 0.35
     ataque_vis = gf_vis * 0.65 + gf_vis_l5 * 0.35
@@ -376,16 +393,16 @@ def simular_nhl(partido):
     b2b_pen_loc = 0.22 if b2b_loc else 0.0
     b2b_pen_vis = 0.24 if b2b_vis else 0.0
 
-    bajas_loc = st_loc.get("bajas_clave", [])
-    bajas_vis = st_vis.get("bajas_clave", [])
+    bajas_loc = st_loc.get("bajas_clave") or []
+    bajas_vis = st_vis.get("bajas_clave") or []
     penal_bajas_loc = min(0.45, len(bajas_loc) * 0.14)
     penal_bajas_vis = min(0.45, len(bajas_vis) * 0.14)
 
     lam_loc = max(1.65, min(4.95, ((ataque_loc + ga_vis) / 2.0) + 0.16 + st_edge_loc - b2b_pen_loc - penal_bajas_loc))
     lam_vis = max(1.55, min(4.85, ((ataque_vis + ga_loc) / 2.0) + st_edge_vis - b2b_pen_vis - penal_bajas_vis))
 
-    spread_loc = float(partido.get("spread_local", -1.5))
-    linea_total = float(partido.get("linea_total", 6.0))
+    spread_loc = _safe_float(partido.get("spread_local"), -1.5)
+    linea_total = _safe_float(partido.get("linea_total"), 6.0)
 
     gana_reg_loc = 0
     gana_reg_vis = 0
@@ -481,9 +498,9 @@ def simular_nhl(partido):
     )
     f4_bajas = ". ".join(notas_bajas)
 
-    h2h = partido.get("h2h", {})
+    h2h = partido.get("h2h") or {}
     h2h_serie = h2h.get("serie", "Sin duelos previos esta temporada")
-    h2h_juegos = h2h.get("juegos", [])
+    h2h_juegos = h2h.get("juegos") or []
     h2h_detalle = (
         " (" + "; ".join(f"{j['fecha']}: {j['marcador']}, tot {j['total']}" for j in h2h_juegos[-3:]) + ")"
         if h2h_juegos else ""
@@ -522,37 +539,37 @@ def simular_nhl(partido):
 
 
 def simular_nfl(partido):
-    st_loc = partido.get("stats_local", {})
-    st_vis = partido.get("stats_visitante", {})
+    st_loc = partido.get("stats_local") or {}
+    st_vis = partido.get("stats_visitante") or {}
     loc_abbr = partido["local_abbr"]
     vis_abbr = partido["visitante_abbr"]
 
-    pf_loc = float(st_loc.get("pts_favor", 22.0))
-    pa_loc = float(st_loc.get("pts_contra", 21.5))
-    pf_vis = float(st_vis.get("pts_favor", 21.5))
-    pa_vis = float(st_vis.get("pts_contra", 22.0))
+    pf_loc = _safe_float(st_loc.get("pts_favor"), 22.0)
+    pa_loc = _safe_float(st_loc.get("pts_contra"), 21.5)
+    pf_vis = _safe_float(st_vis.get("pts_favor"), 21.5)
+    pa_vis = _safe_float(st_vis.get("pts_contra"), 22.0)
 
-    pf_loc_l5 = float(st_loc.get("pts_favor_l5", pf_loc))
-    pa_loc_l5 = float(st_loc.get("pts_contra_l5", pa_loc))
-    pf_vis_l5 = float(st_vis.get("pts_favor_l5", pf_vis))
-    pa_vis_l5 = float(st_vis.get("pts_contra_l5", pa_vis))
+    pf_loc_l5 = _safe_float(st_loc.get("pts_favor_l5"), pf_loc)
+    pa_loc_l5 = _safe_float(st_loc.get("pts_contra_l5"), pa_loc)
+    pf_vis_l5 = _safe_float(st_vis.get("pts_favor_l5"), pf_vis)
+    pa_vis_l5 = _safe_float(st_vis.get("pts_contra_l5"), pa_vis)
 
     ataque_loc = pf_loc * 0.65 + pf_loc_l5 * 0.35
     ataque_vis = pf_vis * 0.65 + pf_vis_l5 * 0.35
 
-    bajas_loc = st_loc.get("bajas_clave", [])
-    bajas_vis = st_vis.get("bajas_clave", [])
+    bajas_loc = st_loc.get("bajas_clave") or []
+    bajas_vis = st_vis.get("bajas_clave") or []
     penal_bajas_loc = min(4.5, len(bajas_loc) * 1.1)
     penal_bajas_vis = min(4.5, len(bajas_vis) * 1.1)
 
-    clima = partido.get("clima", {})
-    penal_clima = float(clima.get("penalizacion_pts", 0.0))
+    clima = partido.get("clima") or {}
+    penal_clima = _safe_float(clima.get("penalizacion_pts"), 0.0)
 
     exp_loc = max(10.0, min(42.0, ((ataque_loc + pa_vis) / 2.0) + 1.4 - (penal_clima * 0.5) - penal_bajas_loc))
     exp_vis = max(10.0, min(42.0, ((ataque_vis + pa_loc) / 2.0) - 1.1 - (penal_clima * 0.5) - penal_bajas_vis))
 
-    spread_loc = float(partido.get("spread_local", 0.0))
-    linea_total = float(partido.get("linea_total", round(exp_loc + exp_vis, 1)))
+    spread_loc = _safe_float(partido.get("spread_local"), 0.0)
+    linea_total = _safe_float(partido.get("linea_total"), round(exp_loc + exp_vis, 1))
 
     gana_loc = 0
     cubre_loc = 0
@@ -631,9 +648,9 @@ def simular_nfl(partido):
     )
     f4_bajas = ". ".join(notas_bajas)
 
-    h2h = partido.get("h2h", {})
+    h2h = partido.get("h2h") or {}
     h2h_serie = h2h.get("serie", "Sin duelos previos esta temporada")
-    h2h_juegos = h2h.get("juegos", [])
+    h2h_juegos = h2h.get("juegos") or []
     h2h_detalle = (
         " (" + "; ".join(f"{j['fecha']}: {j['marcador']}, tot {j['total']}" for j in h2h_juegos[-3:]) + ")"
         if h2h_juegos else ""
@@ -678,9 +695,9 @@ def simular_partido(partido):
 
 
 def evaluar_player_prop(prop, deporte, distribucion="normal"):
-    vals = [float(x) for x in prop.get("valores_l20", []) if x is not None]
+    vals = [_safe_float(x, 0.0) for x in (prop.get("valores_l20") or []) if x is not None]
     if not vals:
-        base = float(prop.get("proyeccion", prop.get("linea", 10.0)))
+        base = _safe_float(prop.get("proyeccion"), _safe_float(prop.get("linea"), 10.0))
         vals = [round(max(0.0, base + d), 1) for d in [1.2, -0.8, 2.1, -1.5, 0.5, 1.8, -0.4, 0.9, -1.1, 1.4]]
 
     l5 = vals[:5]
@@ -697,11 +714,11 @@ def evaluar_player_prop(prop, deporte, distribucion="normal"):
     var = sum((x - mean_sample) ** 2 for x in l20) / max(1, len(l20) - 1)
     std = max(0.85, math.sqrt(var))
 
-    usage_boost = float(prop.get("usage_boost_pct", 0.0)) / 100.0
-    matchup_adj = float(prop.get("matchup_adj", 0.0))
+    usage_boost = _safe_float(prop.get("usage_boost_pct"), 0.0) / 100.0
+    matchup_adj = _safe_float(prop.get("matchup_adj"), 0.0)
     proy = round((prom_l5 * 0.38 + prom_l10 * 0.34 + prom_l20 * 0.28) * (1.0 + usage_boost) + matchup_adj, 1)
 
-    linea = float(prop.get("linea", prom_l10))
+    linea = _safe_float(prop.get("linea"), prom_l10)
     p_over_raw = (
         poisson_over_prob(max(0.2, proy), linea)
         if (distribucion == "poisson" or (deporte == "NHL" and linea <= 6.5))
@@ -716,12 +733,12 @@ def evaluar_player_prop(prop, deporte, distribucion="normal"):
         ev_o, edge_o, kelly_o = calcular_ev_y_kelly(p_over_raw, momio_over)
         ev_u, edge_u, kelly_u = calcular_ev_y_kelly(p_under_raw, momio_under)
         if ev_u > ev_o and ev_u > 0:
-            pick, momio, prob_pick, ev, edge, kelly = "Under", momio_under, p_under_raw, ev_u, edge_u, kelly_u
+            pick, momio, prob_pick, ev, edge, kelly = "Under", int(round(_safe_float(momio_under, -110))), p_under_raw, ev_u, edge_u, kelly_u
         else:
-            pick, momio, prob_pick, ev, edge, kelly = "Over", momio_over, p_over_raw, ev_o, edge_o, kelly_o
+            pick, momio, prob_pick, ev, edge, kelly = "Over", int(round(_safe_float(momio_over, -110))), p_over_raw, ev_o, edge_o, kelly_o
     else:
         pick = prop.get("pick", "Over" if proy >= linea else "Under")
-        momio = prop.get("momio", -110)
+        momio = int(round(_safe_float(prop.get("momio"), -110)))
         prob_pick = p_over_raw if pick == "Over" else p_under_raw
         ev, edge, kelly = calcular_ev_y_kelly(prob_pick, momio)
 
