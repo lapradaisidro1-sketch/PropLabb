@@ -2,112 +2,433 @@
 <html lang="es" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>PropLab PRO — Analítica Deportiva &amp; +EV</title>
-  <link rel="manifest" href="./manifest.webmanifest" />
-  <meta name="theme-color" content="#0b1120" />
-  <link rel="stylesheet" href="./styles.css" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PropLab · Análisis Cuantitativo NBA, NHL & NFL</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --bg-card: #111827;
+      --bg-sub: #1e293b;
+      --border: rgba(148, 163, 184, 0.18);
+      --text: #f1f5f9;
+      --text-muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-soft: rgba(56, 189, 248, 0.14);
+      --green: #10b981;
+      --green-soft: rgba(16, 185, 129, 0.15);
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --red-soft: rgba(239, 68, 68, 0.15);
+    }
+
+    [data-theme="light"] {
+      --bg: #f1f5f9;
+      --bg-card: #ffffff;
+      --bg-sub: #e2e8f0;
+      --border: rgba(15, 23, 42, 0.12);
+      --text: #0f172a;
+      --text-muted: #475569;
+      --accent: #0284c7;
+      --accent-soft: rgba(2, 132, 199, 0.12);
+      --green: #059669;
+      --green-soft: rgba(5, 150, 105, 0.12);
+      --amber: #d97706;
+      --red: #dc2626;
+      --red-soft: rgba(220, 38, 38, 0.12);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+      padding-bottom: 80px;
+    }
+
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: var(--bg-card);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 16px;
+    }
+
+    .topbar {
+      max-width: 1100px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 800;
+      font-size: 1.15rem;
+      letter-spacing: -0.02em;
+    }
+
+    .brand span.badge {
+      font-size: 0.7rem;
+      background: var(--accent-soft);
+      color: var(--accent);
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-weight: 700;
+    }
+
+    .meta-bar {
+      max-width: 1100px;
+      margin: 6px auto 0;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 0.76rem;
+      color: var(--text-muted);
+    }
+
+    .container {
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 14px;
+    }
+
+    .btn {
+      border: 1px solid var(--border);
+      background: var(--bg-sub);
+      color: var(--text);
+      padding: 7px 12px;
+      border-radius: 9px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn.active, .btn-primary {
+      background: var(--accent);
+      color: #0b1120;
+      border-color: var(--accent);
+    }
+
+    .nav-tabs, .filter-row {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding-bottom: 6px;
+      margin-bottom: 12px;
+    }
+
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .stat-box {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px;
+      text-align: center;
+    }
+
+    .stat-box .num {
+      font-size: 1.2rem;
+      font-weight: 800;
+      color: var(--accent);
+    }
+
+    .stat-box .lbl {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+    }
+
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      margin-bottom: 14px;
+    }
+
+    .match-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.76rem;
+      color: var(--text-muted);
+      margin-bottom: 10px;
+    }
+
+    .tag-sport {
+      font-weight: 800;
+      color: var(--accent);
+      background: var(--accent-soft);
+      padding: 2px 8px;
+      border-radius: 6px;
+    }
+
+    .teams-row {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .team-box {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .team-box.right { text-align: right; align-items: flex-end; }
+    .team-name { font-weight: 700; font-size: 0.96rem; }
+    .team-rec { font-size: 0.74rem; color: var(--text-muted); }
+
+    .score-pill {
+      background: var(--bg-sub);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 6px 12px;
+      text-align: center;
+    }
+
+    .score-pill .proj {
+      font-weight: 800;
+      font-size: 1.05rem;
+      color: var(--green);
+    }
+
+    .score-pill .sub {
+      font-size: 0.68rem;
+      color: var(--text-muted);
+    }
+
+    .prob-bar-wrap {
+      margin-bottom: 12px;
+    }
+
+    .prob-labels {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.76rem;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+
+    .prob-bar {
+      height: 8px;
+      border-radius: 999px;
+      background: var(--bg-sub);
+      overflow: hidden;
+      display: flex;
+    }
+
+    .prob-fill-vis { background: var(--amber); }
+    .prob-fill-loc { background: var(--accent); }
+
+    .odds-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+
+    .odd-cell {
+      background: var(--bg-sub);
+      border-radius: 8px;
+      padding: 7px;
+      text-align: center;
+      font-size: 0.76rem;
+    }
+
+    .odd-cell strong { display: block; font-size: 0.85rem; }
+
+    /* Bloque de análisis de por qué cada predicción */
+    .proplab-analisis {
+      margin-top: 10px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--bg-sub);
+      padding: 9px 12px;
+    }
+
+    .proplab-analisis summary {
+      cursor: pointer;
+      font-weight: 700;
+      font-size: 0.85rem;
+      color: var(--accent);
+    }
+
+    .analisis-body {
+      margin-top: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      font-size: 0.82rem;
+    }
+
+    .analisis-body p { margin: 0; }
+
+    .prop-item {
+      border-top: 1px solid var(--border);
+      padding-top: 9px;
+      margin-top: 9px;
+    }
+
+    .prop-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .badge-ev {
+      font-size: 0.74rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: var(--green-soft);
+      color: var(--green);
+    }
+
+    .badge-conf {
+      font-size: 0.7rem;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 5px;
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .prop-metrics {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      margin-top: 3px;
+    }
+
+    .prop-razon {
+      margin: 5px 0 0;
+      font-size: 0.8rem;
+      color: var(--text);
+      background: rgba(148, 163, 184, 0.08);
+      padding: 6px 9px;
+      border-radius: 8px;
+    }
+
+    .tools-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 14px;
+    }
+
+    @media (min-width: 768px) {
+      .tools-grid { grid-template-columns: 1fr 1fr; }
+    }
+
+    input, select {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg-sub);
+      color: var(--text);
+      margin-top: 4px;
+      margin-bottom: 10px;
+    }
+
+    .hidden { display: none !important; }
+  </style>
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand">
-      <span class="pulse-dot"></span>
-      <h1>PropLab <span class="badge-pro">PRO</span></h1>
+  <header>
+    <div class="topbar">
+      <div class="brand">
+        📊 PropLab <span class="badge">10,000 SIMS</span>
+      </div>
+      <div style="display:flex; gap:6px;">
+        <button class="btn" id="btn-theme" onclick="toggleTheme()">🌓 Tema</button>
+      </div>
     </div>
-    <div class="topbar-actions">
-      <label class="bankroll-pill" title="Bankroll en Pesos Mexicanos">
-        <span>💰 $</span>
-        <input id="bankrollInput" type="number" min="100" step="100" value="5000" aria-label="Bankroll MXN" />
-        <span>MXN</span>
-      </label>
-      <button id="themeToggle" class="icon-btn" title="Cambiar tema">☀️</button>
+    <div class="meta-bar">
+      <span id="meta-updated">Cargando datos...</span>
+      <span id="meta-source">Horario: Hermosillo (MST)</span>
     </div>
   </header>
 
-  <div class="status-strip">
-    <div class="status-left">
-      <span class="green-dot"></span>
-      <span id="lastUpdated">Actualizando datos...</span>
-    </div>
-    <div id="oddsStatusBadge" class="status-right">10,000 sims Monte Carlo · MST</div>
-  </div>
-
-  <section class="controls-bar">
-    <div class="pill-group" id="leagueFilters">
-      <button class="pill active" data-league="ALL">Todas</button>
-      <button class="pill" data-league="NBA">🏀 NBA <span id="count-NBA" class="pill-count">0</span></button>
-      <button class="pill" data-league="NHL">🏒 NHL <span id="count-NHL" class="pill-count">0</span></button>
-      <button class="pill" data-league="NFL">🏈 NFL <span id="count-NFL" class="pill-count">0</span></button>
+  <main class="container">
+    <div class="summary-grid">
+      <div class="stat-box"><div class="num" id="stat-partidos">0</div><div class="lbl">Partidos (2 días)</div></div>
+      <div class="stat-box"><div class="num" id="stat-picks">0</div><div class="lbl">Picks +EV</div></div>
+      <div class="stat-box"><div class="num" id="stat-props">0</div><div class="lbl">Player Props</div></div>
+      <div class="stat-box"><div class="num" id="stat-parlay">0</div><div class="lbl">En Parlay</div></div>
     </div>
 
-    <div class="pill-group" id="dayFilters">
-      <button class="pill active" data-day="ALL">3 Días</button>
-      <button class="pill" data-day="0">Hoy</button>
-      <button class="pill" data-day="1">Mañana</button>
-      <button class="pill" data-day="2">Pasado</button>
+    <!-- Navegación principal -->
+    <div class="nav-tabs">
+      <button class="btn active" data-tab="partidos" onclick="cambiarTab('partidos', this)">🏟️ Partidos & Análisis</button>
+      <button class="btn" data-tab="picks" onclick="cambiarTab('picks', this)">🎯 Top Picks +EV</button>
+      <button class="btn" data-tab="props" onclick="cambiarTab('props', this)">🔥 Player Props</button>
+      <button class="btn" data-tab="herramientas" onclick="cambiarTab('herramientas', this)">🧮 Parlay & Bankroll MXN</button>
     </div>
-  </section>
 
-  <section class="chips-bar" id="smartFilters">
-    <button class="chip active" data-filter="ALL">Todos los Picks</button>
-    <button class="chip" data-filter="REAL">✅ Solo Momios Reales</button>
-    <button class="chip" data-filter="PROP">👤 Player Props</button>
-    <button class="chip" data-filter="GAME">🏟️ Partidos (ML/Spread/Total)</button>
-    <button class="chip" data-filter="INJURY">🩹 Boost por Lesión</button>
-    <button class="chip" data-filter="STREAK">🔥 Racha 4+</button>
-  </section>
+    <!-- Filtros -->
+    <div class="filter-row" id="filtros-bar">
+      <button class="btn active" onclick="filtrarDeporte('TODOS', this)">Todos</button>
+      <button class="btn" onclick="filtrarDeporte('NBA', this)">🏀 NBA</button>
+      <button class="btn" onclick="filtrarDeporte('NHL', this)">🏒 NHL</button>
+      <button class="btn" onclick="filtrarDeporte('NFL', this)">🏈 NFL</button>
+      <span style="border-left:1px solid var(--border); margin:0 2px;"></span>
+      <button class="btn active" onclick="filtrarDia('TODOS', this)">Hoy + Mañana</button>
+      <button class="btn" onclick="filtrarDia('Hoy', this)">Hoy</button>
+      <button class="btn" onclick="filtrarDia('Mañana', this)">Mañana</button>
+    </div>
 
-  <div class="search-wrap">
-    <input id="searchInput" type="search" placeholder="Buscar jugador, equipo o mercado (ej. LeBron, Puntos, Lakers)..." />
-  </div>
+    <!-- Vistas -->
+    <section id="vista-partidos"></section>
+    <section id="vista-picks" class="hidden"></section>
+    <section id="vista-props" class="hidden"></section>
 
-  <main id="mainContent" class="container"></main>
+    <section id="vista-herramientas" class="hidden">
+      <div class="tools-grid">
+        <div class="card">
+          <h3 style="margin-top:0;">💰 Calculadora Kelly & Bankroll (MXN)</h3>
+          <label>Bankroll Total ($ MXN)</label>
+          <input type="number" id="calc-bankroll" value="2000" oninput="calcularKellyMXN()" />
 
-  <button id="slipFab" class="slip-fab">
-    🎫 Boleto (<span id="slipCount">0</span>)
-  </button>
+          <label>Probabilidad Estimada PropLab (%)</label>
+          <input type="number" id="calc-prob" value="58" step="0.5" oninput="calcularKellyMXN()" />
 
-  <aside id="slipDrawer" class="drawer hidden">
-    <div class="drawer-panel">
-      <div class="drawer-header">
-        <h2>🎫 Boleto / Parlay +EV</h2>
-        <button id="closeSlipBtn" class="icon-btn">✕</button>
+          <label>Momio Americano (ej. -110 o +135)</label>
+          <input type="number" id="calc-momio" value="-110" oninput="calcularKellyMXN()" />
+
+          <div class="proplab-analisis" id="calc-resultado"></div>
+        </div>
+
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <h3 style="margin-top:0;">🎟️ Constructor de Parlay</h3>
+            <button class="btn" onclick="limpiarParlay()">Limpiar</button>
+          </div>
+          <label>Monto a apostar ($ MXN)</label>
+          <input type="number" id="parlay-stake" value="200" oninput="renderParlay()" />
+          <div id="parlay-lista"></div>
+        </div>
       </div>
-      <div id="slipItems" class="drawer-body"></div>
-      <div id="slipSummary" class="drawer-footer"></div>
-    </div>
-  </aside>
+    </section>
+  </main>
 
-  <div id="detailModal" class="modal hidden">
-    <div class="modal-card">
-      <button id="closeModalBtn" class="modal-close">✕</button>
-      <div id="detailModalBody"></div>
-    </div>
-  </div>
-
-  <nav class="bottom-nav" id="bottomNav">
-    <button class="nav-item active" data-tab="picks">
-      <span class="nav-ico">⭐</span>
-      <span>Picks +EV</span>
-    </button>
-    <button class="nav-item" data-tab="players">
-      <span class="nav-ico">👤</span>
-      <span>Jugadores</span>
-    </button>
-    <button class="nav-item" data-tab="games">
-      <span class="nav-ico">🏟️</span>
-      <span>Partidos</span>
-    </button>
-    <button class="nav-item" data-tab="streaks">
-      <span class="nav-ico">🔥</span>
-      <span>Rachas</span>
-    </button>
-    <button class="nav-item" data-tab="tools">
-      <span class="nav-ico">🧮</span>
-      <span>Herramientas</span>
-    </button>
-  </nav>
-
-  <script src="./app.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>
